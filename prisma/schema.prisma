@@ -1,0 +1,38 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// Fase 2A: Apenas User e UserProfile
+model User {
+  id        String      @id @default(uuid())
+  email     String      @unique
+  createdAt DateTime    @default(now()) @map("created_at")
+  profile   UserProfile?
+
+  @@map("users")
+}
+
+model UserProfile {
+  id               String   @id @default(uuid())
+  userId           String   @unique @map("user_id")
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  professionalArea String   @map("professional_area")
+  currentPosition  String   @map("current_position")
+  seniority        String
+  interviewType    String   @map("interview_type")
+  interviewLanguage String  @map("interview_language")
+  objective        String
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  @@map("user_profile")
+}
+
+// Interview model será adicionado na Fase 2B

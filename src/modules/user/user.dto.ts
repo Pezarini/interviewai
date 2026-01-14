@@ -1,0 +1,70 @@
+import { IsString, IsNotEmpty, IsIn } from 'class-validator';
+
+export type ProfessionalArea =
+  | 'tecnologia'
+  | 'saude'
+  | 'educacao'
+  | 'financas'
+  | 'marketing'
+  | 'vendas'
+  | 'rh'
+  | 'juridico'
+  | 'engenharia'
+  | 'design'
+  | 'outro';
+
+export type Seniority =
+  | 'junior'
+  | 'pleno'
+  | 'senior'
+  | 'especialista'
+  | 'lideranca';
+
+export type InterviewType = 'tecnica' | 'comportamental' | 'ambas';
+
+export type InterviewLanguage = 'pt' | 'en' | 'es';
+
+export type InterviewObjective = 'vaga_real' | 'treino' | 'evolucao';
+
+export class CreateOnboardingDto {
+  @IsString()
+  @IsNotEmpty()
+  @IsIn([
+    'tecnologia',
+    'saude',
+    'educacao',
+    'financas',
+    'marketing',
+    'vendas',
+    'rh',
+    'juridico',
+    'engenharia',
+    'design',
+    'outro',
+  ])
+  professional_area: ProfessionalArea;
+
+  @IsString()
+  @IsNotEmpty()
+  current_position: string;
+
+  @IsString()
+  @IsNotEmpty()
+  @IsIn(['junior', 'pleno', 'senior', 'especialista', 'lideranca'])
+  seniority: Seniority;
+
+  @IsString()
+  @IsNotEmpty()
+  @IsIn(['tecnica', 'comportamental', 'ambas'])
+  interview_type: InterviewType;
+
+  @IsString()
+  @IsNotEmpty()
+  @IsIn(['pt', 'en', 'es'])
+  interview_language: InterviewLanguage;
+
+  @IsString()
+  @IsNotEmpty()
+  @IsIn(['vaga_real', 'treino', 'evolucao'])
+  objective: InterviewObjective;
+}
