@@ -1,0 +1,21 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: interview-api-db
+    environment:
+      POSTGRES_USER: interview
+      POSTGRES_PASSWORD: interview
+      POSTGRES_DB: interview_db
+      POSTGRES_HOST_AUTH_METHOD: md5
+    ports:
+      - "5433:5432"
+
+  api:
+    build: .
+    container_name: interview-api
+    depends_on:
+      - db
+    environment:
+      DATABASE_URL: postgresql://interview:interview@interview-api-db:5432/interview_db
+    ports:
+      - "3000:3000"
