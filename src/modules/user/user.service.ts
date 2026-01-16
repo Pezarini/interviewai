@@ -7,23 +7,21 @@ export class UserService {
   constructor(private prisma: PrismaService) {}
 
   async completeOnboarding(userId: string, data: CreateOnboardingDto) {
-    // First, ensure user exists (or create if needed)
-    const user = await this.prisma.user.upsert({
+
+    const user = await this.prisma.user.findUnique({
       where: { id: userId },
-      update: {},
-      create: {
-        id: userId,
-        email: '', // Will be updated if we have email info
-      },
     });
 
-    // Check if profile exists
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+
+
     const existingProfile = await this.prisma.userProfile.findUnique({
       where: { userId },
     });
 
     if (existingProfile) {
-      // Update existing profile
       return await this.prisma.userProfile.update({
         where: { userId },
         data: {
@@ -37,7 +35,6 @@ export class UserService {
       });
     }
 
-    // Create new profile
     return await this.prisma.userProfile.create({
       data: {
         userId,
