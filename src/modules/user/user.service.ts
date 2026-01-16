@@ -7,7 +7,6 @@ export class UserService {
   constructor(private prisma: PrismaService) {}
 
   async completeOnboarding(userId: string, data: CreateOnboardingDto) {
-
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
     });
@@ -15,7 +14,6 @@ export class UserService {
     if (!user) {
       throw new NotFoundException('User not found');
     }
-
 
     const existingProfile = await this.prisma.userProfile.findUnique({
       where: { userId },
