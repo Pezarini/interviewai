@@ -8,7 +8,7 @@ services:
       POSTGRES_DB: interview_db
       POSTGRES_HOST_AUTH_METHOD: md5
     ports:
-      - "5433:5432"
+      - "5434:5432"
 
   api:
     build: .
@@ -18,4 +18,4 @@ services:
     environment:
       DATABASE_URL: postgresql://interview:interview@interview-api-db:5432/interview_db
     ports:
-      - "3000:3000"
+      - "3006:3000"

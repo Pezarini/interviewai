@@ -4,6 +4,8 @@ import { UserModule } from './modules/user/user.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { PrismaService } from './prisma/prisma.service';
 import { OnboardingModule } from './modules/onboarding/onboarding.module';
+import { AiModule } from './modules/ai/ai.module';
+import { InterviewsModule } from './modules/interviews/interviews.module';
 
 @Module({
   imports: [
@@ -14,6 +16,8 @@ import { OnboardingModule } from './modules/onboarding/onboarding.module';
     AuthModule,
     UserModule,
     OnboardingModule,
+    AiModule,
+    InterviewsModule,
   ],
   controllers: [],
   providers: [PrismaService],

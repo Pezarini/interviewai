@@ -1,0 +1,472 @@
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { randomUUID } from 'crypto';
+import { Prisma, UserProfile } from '@prisma/client';
+import {
+  AiService,
+  GeneratedFeedback,
+  GeneratedTurnEvaluation,
+} from '../ai/ai.service';
+import { PrismaService } from '../../prisma/prisma.service';
+
+const MAX_TURNS = 5;
+
+type SessionStatus = 'IN_PROGRESS' | 'COMPLETED';
+type SessionMode = 'TEXT';
+
+interface InterviewTurnRecord {
+  id: string;
+  sessionId: string;
+  order: number;
+  question: string;
+  answer: string | null;
+  transcript: string | null;
+  evaluationSummary: string | null;
+  improvementTip: string | null;
+  scoreClarity: number | null;
+  scoreDepth: number | null;
+  scoreRelevance: number | null;
+  scoreStructure: number | null;
+  createdAt: Date;
+  answeredAt: Date | null;
+}
+
+interface InterviewFeedbackRecord {
+  id: string;
+  sessionId: string;
+  overallScore: number;
+  strengths: string[];
+  weaknesses: string[];
+  recommendations: string[];
+  detailedAnalysis: string;
+  createdAt: Date;
+}
+
+interface InterviewProgress {
+  answeredTurns: number;
+  totalTurns: number;
+  remainingTurns: number;
+}
+
+interface InterviewSessionRecord {
+  id: string;
+  userId: string;
+  status: SessionStatus;
+  mode: SessionMode;
+  startedAt: Date;
+  completedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+  lastActivityAt: Date;
+  turns: InterviewTurnRecord[];
+  feedback: InterviewFeedbackRecord | null;
+  progress: InterviewProgress;
+  currentQuestion: string | null;
+  currentTurnOrder: number | null;
+}
+
+@Injectable()
+export class InterviewsService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly aiService: AiService,
+  ) {}
+
+  async createSession(userId: string, mode: SessionMode = 'TEXT') {
+    await this.ensureProfile(userId);
+
+    const existingSession = await this.findActiveSession(userId);
+    if (existingSession) {
+      return {
+        session: existingSession,
+        resumed: true,
+        currentQuestion: existingSession.currentQuestion,
+        currentTurnOrder: existingSession.currentTurnOrder,
+        progress: existingSession.progress,
+      };
+    }
+
+    const sessionId = randomUUID();
+    await this.prisma.$executeRaw(Prisma.sql`
+      INSERT INTO "interview_sessions" (
+        "id", "user_id", "status", "mode", "started_at", "created_at", "updated_at", "last_activity_at"
+      )
+      VALUES (${sessionId}, ${userId}, 'IN_PROGRESS', ${mode}::"InterviewMode", NOW(), NOW(), NOW(), NOW())
+    `);
+
+    const session = await this.getSession(userId, sessionId);
+    return {
+      session,
+      resumed: false,
+      currentQuestion: session.currentQuestion,
+      currentTurnOrder: session.currentTurnOrder,
+      progress: session.progress,
+    };
+  }
+
+  async listSessions(userId: string) {
+    const sessionRows = await this.prisma.$queryRaw<Array<any>>(Prisma.sql`
+      SELECT *
+      FROM "interview_sessions"
+      WHERE "user_id" = ${userId}
+      ORDER BY "last_activity_at" DESC, "created_at" DESC
+    `);
+
+    return Promise.all(sessionRows.map((session) => this.mapSession(session)));
+  }
+
+  async getSession(userId: string, sessionId: string) {
+    const rows = await this.prisma.$queryRaw<Array<any>>(Prisma.sql`
+      SELECT *
+      FROM "interview_sessions"
+      WHERE "id" = ${sessionId} AND "user_id" = ${userId}
+      LIMIT 1
+    `);
+
+    if (!rows[0]) {
+      throw new NotFoundException('Interview session not found');
+    }
+
+    return this.mapSession(rows[0]);
+  }
+
+  async startSession(userId: string, sessionId: string) {
+    const profile = await this.ensureProfile(userId);
+    const session = await this.getSession(userId, sessionId);
+
+    if (session.status === 'COMPLETED') {
+      return {
+        session,
+        currentQuestion: null,
+        currentTurnOrder: null,
+        progress: session.progress,
+        isComplete: true,
+      };
+    }
+
+    const unansweredTurn = session.turns.find((turn) => !turn.answer);
+    if (unansweredTurn) {
+      await this.touchSession(session.id);
+      const refreshedSession = await this.getSession(userId, session.id);
+      return {
+        session: refreshedSession,
+        currentQuestion: unansweredTurn.question,
+        currentTurnOrder: unansweredTurn.order,
+        progress: refreshedSession.progress,
+        isComplete: false,
+      };
+    }
+
+    if (session.progress.answeredTurns >= MAX_TURNS) {
+      return this.completeSession(session.id, userId, profile);
+    }
+
+    const question = await this.aiService.generateQuestion(
+      profile,
+      session.turns.map((turn) => ({
+        order: turn.order,
+        question: turn.question,
+        answer: turn.answer,
+      })),
+    );
+
+    await this.createTurn(session.id, session.turns.length + 1, question);
+    const updatedSession = await this.getSession(userId, session.id);
+
+    return {
+      session: updatedSession,
+      currentQuestion: question,
+      currentTurnOrder: updatedSession.currentTurnOrder,
+      progress: updatedSession.progress,
+      isComplete: false,
+    };
+  }
+
+  async submitAnswer(userId: string, sessionId: string, answer: string) {
+    const profile = await this.ensureProfile(userId);
+    const session = await this.getSession(userId, sessionId);
+
+    if (session.status === 'COMPLETED') {
+      throw new BadRequestException('Interview session is already completed');
+    }
+
+    const currentTurn = [...session.turns].sort((a, b) => b.order - a.order)[0];
+    if (!currentTurn) {
+      throw new BadRequestException('Interview has not started yet');
+    }
+
+    if (currentTurn.answer) {
+      throw new BadRequestException('Current turn has already been answered');
+    }
+
+    const evaluation = await this.aiService.evaluateTurn(
+      profile,
+      currentTurn.question,
+      answer,
+    );
+
+    await this.updateAnsweredTurn(currentTurn.id, answer, evaluation);
+
+    const refreshedSession = await this.getSession(userId, sessionId);
+    const lastTurnEvaluation = refreshedSession.turns.find(
+      (turn) => turn.id === currentTurn.id,
+    );
+
+    if (refreshedSession.progress.answeredTurns >= MAX_TURNS) {
+      const completed = await this.completeSession(sessionId, userId, profile);
+      return {
+        ...completed,
+        lastTurnEvaluation,
+      };
+    }
+
+    const nextQuestion = await this.aiService.generateQuestion(
+      profile,
+      refreshedSession.turns.map((turn) => ({
+        order: turn.order,
+        question: turn.question,
+        answer: turn.answer,
+      })),
+    );
+
+    await this.createTurn(sessionId, refreshedSession.turns.length + 1, nextQuestion);
+    const updatedSession = await this.getSession(userId, sessionId);
+
+    return {
+      session: updatedSession,
+      currentQuestion: nextQuestion,
+      currentTurnOrder: updatedSession.currentTurnOrder,
+      progress: updatedSession.progress,
+      lastTurnEvaluation,
+      isComplete: false,
+    };
+  }
+
+  async finishSession(userId: string, sessionId: string) {
+    const profile = await this.ensureProfile(userId);
+    await this.getSession(userId, sessionId);
+    return this.completeSession(sessionId, userId, profile);
+  }
+
+  async getActiveSession(userId: string) {
+    return this.findActiveSession(userId);
+  }
+
+  private async completeSession(
+    sessionId: string,
+    userId: string,
+    profile: UserProfile,
+  ) {
+    const session = await this.getSession(userId, sessionId);
+
+    if (!session.feedback) {
+      const generatedFeedback = await this.aiService.generateFeedback(
+        profile,
+        session.turns.map((turn) => ({
+          order: turn.order,
+          question: turn.question,
+          answer: turn.answer,
+        })),
+      );
+
+      await this.upsertFeedback(sessionId, generatedFeedback);
+    }
+
+    await this.prisma.$executeRaw(Prisma.sql`
+      UPDATE "interview_sessions"
+      SET "status" = 'COMPLETED',
+          "completed_at" = COALESCE("completed_at", NOW()),
+          "updated_at" = NOW(),
+          "last_activity_at" = NOW()
+      WHERE "id" = ${sessionId}
+    `);
+
+    const completedSession = await this.getSession(userId, sessionId);
+    return {
+      session: completedSession,
+      feedback: completedSession.feedback,
+      currentQuestion: null,
+      currentTurnOrder: null,
+      progress: completedSession.progress,
+      isComplete: true,
+    };
+  }
+
+  private async createTurn(sessionId: string, order: number, question: string) {
+    const turnId = randomUUID();
+
+    await this.prisma.$executeRaw(Prisma.sql`
+      INSERT INTO "interview_turns"
+        ("id", "session_id", "order", "question", "created_at")
+      VALUES
+        (${turnId}, ${sessionId}, ${order}, ${question}, NOW())
+    `);
+
+    await this.touchSession(sessionId);
+  }
+
+  private async updateAnsweredTurn(
+    turnId: string,
+    answer: string,
+    evaluation: GeneratedTurnEvaluation,
+  ) {
+    await this.prisma.$executeRaw(Prisma.sql`
+      UPDATE "interview_turns"
+      SET "answer" = ${answer},
+          "transcript" = ${answer},
+          "evaluation_summary" = ${evaluation.summary},
+          "improvement_tip" = ${evaluation.improvementTip},
+          "score_clarity" = ${evaluation.clarityScore},
+          "score_depth" = ${evaluation.depthScore},
+          "score_relevance" = ${evaluation.relevanceScore},
+          "score_structure" = ${evaluation.structureScore},
+          "answered_at" = NOW()
+      WHERE "id" = ${turnId}
+    `);
+
+    const sessionRows = await this.prisma.$queryRaw<Array<{ session_id: string }>>(Prisma.sql`
+      SELECT "session_id"
+      FROM "interview_turns"
+      WHERE "id" = ${turnId}
+      LIMIT 1
+    `);
+
+    if (sessionRows[0]) {
+      await this.touchSession(sessionRows[0].session_id);
+    }
+  }
+
+  private async upsertFeedback(sessionId: string, feedback: GeneratedFeedback) {
+    const feedbackId = randomUUID();
+
+    await this.prisma.$executeRaw(Prisma.sql`
+      INSERT INTO "interview_feedbacks"
+        ("id", "session_id", "overall_score", "strengths", "weaknesses", "recommendations", "detailed_analysis", "created_at")
+      VALUES
+        (
+          ${feedbackId},
+          ${sessionId},
+          ${feedback.overallScore},
+          ${JSON.stringify(feedback.strengths)}::jsonb,
+          ${JSON.stringify(feedback.weaknesses)}::jsonb,
+          ${JSON.stringify(feedback.recommendations)}::jsonb,
+          ${feedback.detailedAnalysis},
+          NOW()
+        )
+      ON CONFLICT ("session_id") DO UPDATE SET
+        "overall_score" = EXCLUDED."overall_score",
+        "strengths" = EXCLUDED."strengths",
+        "weaknesses" = EXCLUDED."weaknesses",
+        "recommendations" = EXCLUDED."recommendations",
+        "detailed_analysis" = EXCLUDED."detailed_analysis"
+    `);
+  }
+
+  private async ensureProfile(userId: string) {
+    const profile = await this.prisma.userProfile.findUnique({
+      where: { userId },
+    });
+
+    if (!profile) {
+      throw new BadRequestException('Complete onboarding before starting an interview');
+    }
+
+    return profile;
+  }
+
+  private async findActiveSession(userId: string) {
+    const rows = await this.prisma.$queryRaw<Array<any>>(Prisma.sql`
+      SELECT *
+      FROM "interview_sessions"
+      WHERE "user_id" = ${userId} AND "status" = 'IN_PROGRESS'
+      ORDER BY "last_activity_at" DESC
+      LIMIT 1
+    `);
+
+    if (!rows[0]) {
+      return null;
+    }
+
+    return this.mapSession(rows[0]);
+  }
+
+  private async touchSession(sessionId: string) {
+    await this.prisma.$executeRaw(Prisma.sql`
+      UPDATE "interview_sessions"
+      SET "updated_at" = NOW(),
+          "last_activity_at" = NOW()
+      WHERE "id" = ${sessionId}
+    `);
+  }
+
+  private async mapSession(row: any): Promise<InterviewSessionRecord> {
+    const turnsRows = await this.prisma.$queryRaw<Array<any>>(Prisma.sql`
+      SELECT *
+      FROM "interview_turns"
+      WHERE "session_id" = ${row.id}
+      ORDER BY "order" ASC
+    `);
+
+    const feedbackRows = await this.prisma.$queryRaw<Array<any>>(Prisma.sql`
+      SELECT *
+      FROM "interview_feedbacks"
+      WHERE "session_id" = ${row.id}
+      LIMIT 1
+    `);
+
+    const turns = turnsRows.map((turn) => ({
+      id: turn.id,
+      sessionId: turn.session_id,
+      order: Number(turn.order),
+      question: turn.question,
+      answer: turn.answer,
+      transcript: turn.transcript,
+      evaluationSummary: turn.evaluation_summary,
+      improvementTip: turn.improvement_tip,
+      scoreClarity: turn.score_clarity === null ? null : Number(turn.score_clarity),
+      scoreDepth: turn.score_depth === null ? null : Number(turn.score_depth),
+      scoreRelevance: turn.score_relevance === null ? null : Number(turn.score_relevance),
+      scoreStructure: turn.score_structure === null ? null : Number(turn.score_structure),
+      createdAt: turn.created_at,
+      answeredAt: turn.answered_at,
+    }));
+
+    const answeredTurns = turns.filter((turn) => turn.answer && turn.answer.trim().length > 0);
+    const openTurn = turns.find((turn) => !turn.answer) || null;
+
+    return {
+      id: row.id,
+      userId: row.user_id,
+      status: row.status,
+      mode: row.mode,
+      startedAt: row.started_at,
+      completedAt: row.completed_at,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+      lastActivityAt: row.last_activity_at || row.updated_at,
+      turns,
+      feedback: feedbackRows[0]
+        ? {
+            id: feedbackRows[0].id,
+            sessionId: feedbackRows[0].session_id,
+            overallScore: Number(feedbackRows[0].overall_score),
+            strengths: feedbackRows[0].strengths,
+            weaknesses: feedbackRows[0].weaknesses,
+            recommendations: feedbackRows[0].recommendations,
+            detailedAnalysis: feedbackRows[0].detailed_analysis,
+            createdAt: feedbackRows[0].created_at,
+          }
+        : null,
+      progress: {
+        answeredTurns: answeredTurns.length,
+        totalTurns: MAX_TURNS,
+        remainingTurns: Math.max(MAX_TURNS - answeredTurns.length, 0),
+      },
+      currentQuestion: openTurn?.question || null,
+      currentTurnOrder: openTurn?.order || null,
+    };
+  }
+}

@@ -1,6 +1,3 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
 generator client {
   provider = "prisma-client-js"
 }
@@ -9,31 +6,84 @@ datasource db {
   provider = "postgresql"
 }
 
-// Fase 2A: Apenas User e UserProfile
 model User {
-  id        String      @id @default(uuid())
-  email     String      @unique
-  password  String      // Hashed password
-  createdAt DateTime    @default(now()) @map("created_at")
-  profile   UserProfile?
+  id         String             @id @default(uuid())
+  email      String             @unique
+  password   String
+  createdAt  DateTime           @default(now()) @map("created_at")
+  profile    UserProfile?
+  interviews InterviewSession[]
 
   @@map("users")
 }
 
 model UserProfile {
-  id               String   @id @default(uuid())
-  userId           String   @unique @map("user_id")
-  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  professionalArea String   @map("professional_area")
-  currentPosition  String   @map("current_position")
-  seniority        String
-  interviewType    String   @map("interview_type")
-  interviewLanguage String  @map("interview_language")
-  objective        String
-  createdAt        DateTime @default(now()) @map("created_at")
-  updatedAt        DateTime @updatedAt @map("updated_at")
+  id                String   @id @default(uuid())
+  userId            String   @unique @map("user_id")
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  professionalArea  String   @map("professional_area")
+  currentPosition   String   @map("current_position")
+  seniority         String
+  interviewType     String   @map("interview_type")
+  interviewLanguage String   @map("interview_language")
+  objective         String
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
 
   @@map("user_profile")
 }
 
-// Interview model será adicionado na Fase 2B
+model InterviewSession {
+  id          String            @id @default(uuid())
+  userId      String            @map("user_id")
+  user        User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status      InterviewStatus   @default(IN_PROGRESS)
+  mode        InterviewMode     @default(TEXT)
+  startedAt   DateTime          @default(now()) @map("started_at")
+  completedAt DateTime?         @map("completed_at")
+  createdAt   DateTime          @default(now()) @map("created_at")
+  updatedAt   DateTime          @updatedAt @map("updated_at")
+  turns       InterviewTurn[]
+  feedback    InterviewFeedback?
+
+  @@map("interview_sessions")
+}
+
+model InterviewTurn {
+  id                String           @id @default(uuid())
+  sessionId         String           @map("session_id")
+  session           InterviewSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  order             Int
+  question          String
+  answer            String?
+  transcript        String?
+  evaluationSummary String?          @map("evaluation_summary")
+  createdAt         DateTime         @default(now()) @map("created_at")
+  answeredAt        DateTime?        @map("answered_at")
+
+  @@unique([sessionId, order])
+  @@map("interview_turns")
+}
+
+model InterviewFeedback {
+  id               String           @id @default(uuid())
+  sessionId        String           @unique @map("session_id")
+  session          InterviewSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  overallScore     Int              @map("overall_score")
+  strengths        Json
+  weaknesses       Json
+  recommendations  Json
+  detailedAnalysis String           @map("detailed_analysis")
+  createdAt        DateTime         @default(now()) @map("created_at")
+
+  @@map("interview_feedbacks")
+}
+
+enum InterviewStatus {
+  IN_PROGRESS
+  COMPLETED
+}
+
+enum InterviewMode {
+  TEXT
+}
