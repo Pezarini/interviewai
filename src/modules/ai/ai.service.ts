@@ -1,8 +1,16 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { UserProfile } from '@prisma/client';
+import { InterviewPromptService } from './interview-prompt.service';
+import { InterviewLlmService } from './interview-llm.service';
+import {
+  parseStructuredInterviewFeedbackResponse,
+  parseStructuredInterviewTurnResponse,
+} from './interview-turn.schema';
 
-interface InterviewTurnInput {
+export type SessionInterviewType = 'BEHAVIORAL' | 'TECHNICAL' | 'CULTURAL';
+
+export interface InterviewPromptTurn {
   order: number;
   question: string;
   answer: string | null;
@@ -15,6 +23,16 @@ export interface GeneratedTurnEvaluation {
   structureScore: number;
   summary: string;
   improvementTip: string;
+  mainGap: string;
+  suggestedNextIntent: string;
+  decisionRationale: string;
+}
+
+export interface GeneratedInterviewTurn {
+  interviewerMessage: string;
+  shouldFinish: boolean;
+  evaluation: GeneratedTurnEvaluation;
+  source: 'llm' | 'fallback';
 }
 
 export interface GeneratedFeedback {
@@ -27,261 +45,420 @@ export interface GeneratedFeedback {
 
 @Injectable()
 export class AiService {
+  private readonly logger = new Logger(AiService.name);
   private readonly apiKey?: string;
   private readonly model: string;
 
-  constructor(private readonly configService: ConfigService) {
+  constructor(
+    private readonly configService: ConfigService,
+    private readonly promptService: InterviewPromptService,
+    private readonly llmService: InterviewLlmService,
+  ) {
     this.apiKey = this.configService.get<string>('OPENAI_API_KEY');
     this.model = this.configService.get<string>('OPENAI_MODEL') || 'gpt-4o-mini';
   }
 
-  async generateQuestion(profile: UserProfile, turns: InterviewTurnInput[]): Promise<string> {
-    const fallback = this.buildFallbackQuestion(profile, turns);
-
-    if (!this.apiKey) {
-      return fallback;
-    }
-
-    const prompt = [
-      'You are a professional interviewer.',
-      `Interview language: ${profile.interviewLanguage}`,
-      `Candidate area: ${profile.professionalArea}`,
-      `Candidate role: ${profile.currentPosition}`,
-      `Candidate seniority: ${profile.seniority}`,
-      `Interview type: ${profile.interviewType}`,
-      `Candidate objective: ${profile.objective}`,
-      this.getQuestioningGuide(profile.interviewType),
-      'Ask only one concise question.',
-      'Avoid repeating previous questions.',
-      'Use the candidate previous answers to deepen the conversation.',
-      turns.length > 0 ? `Previous turns: ${JSON.stringify(turns)}` : 'This is the first question.',
-    ].join('\n');
-
-    const content = await this.requestText(prompt);
-    return content || fallback;
-  }
-
-  async evaluateTurn(
+  async runInterviewTurn(
     profile: UserProfile,
-    question: string,
-    answer: string,
-  ): Promise<GeneratedTurnEvaluation> {
-    const fallback = this.buildFallbackTurnEvaluation(answer);
+    interviewType: SessionInterviewType,
+    turns: InterviewPromptTurn[],
+    maxTurns: number,
+  ): Promise<GeneratedInterviewTurn> {
+    const fallback = this.buildFallbackInterviewTurn(profile, interviewType, turns, maxTurns);
 
     if (!this.apiKey) {
+      this.logger.warn(
+        `Interview turn using fallback because OPENAI_API_KEY is missing. type=${interviewType}`,
+      );
       return fallback;
     }
 
-    const prompt = [
-      'Evaluate the candidate answer to a mock interview question and return strict JSON only.',
-      `Interview language: ${profile.interviewLanguage}`,
-      `Candidate role: ${profile.currentPosition}`,
-      `Candidate seniority: ${profile.seniority}`,
-      `Interview type: ${profile.interviewType}`,
-      `Question: ${question}`,
-      `Answer: ${answer}`,
-      'Return this JSON exactly:',
-      '{"clarityScore":0,"depthScore":0,"relevanceScore":0,"structureScore":0,"summary":"","improvementTip":""}',
-    ].join('\n');
+    const { systemPrompt, userPrompt } = this.promptService.buildTurnPrompts({
+      profile,
+      interviewType,
+      turns,
+      maxTurns,
+    });
 
-    const content = await this.requestText(prompt);
+    const content = await this.llmService.requestJson({
+      apiKey: this.apiKey,
+      model: this.model,
+      systemPrompt,
+      userPrompt,
+      temperature: 0.55,
+    });
+
     if (!content) {
+      this.logger.warn(
+        `Interview turn using fallback because OpenAI returned no content. type=${interviewType}`,
+      );
       return fallback;
     }
 
-    try {
-      const parsed = JSON.parse(content) as GeneratedTurnEvaluation;
-      if (
-        typeof parsed.clarityScore === 'number' &&
-        typeof parsed.depthScore === 'number' &&
-        typeof parsed.relevanceScore === 'number' &&
-        typeof parsed.structureScore === 'number' &&
-        typeof parsed.summary === 'string' &&
-        typeof parsed.improvementTip === 'string'
-      ) {
-        return this.normalizeTurnEvaluation(parsed);
-      }
-    } catch {
+    const parsed = parseStructuredInterviewTurnResponse(content);
+    if (!parsed) {
+      this.logger.warn(
+        `Interview turn using fallback because OpenAI response was invalid JSON. type=${interviewType} content=${content.slice(0, 300)}`,
+      );
       return fallback;
     }
 
-    return fallback;
+    const usedPartialDefaults =
+      !parsed.internal_assessment?.main_gap ||
+      !parsed.internal_assessment?.next_intent ||
+      !parsed.internal_assessment?.decision_rationale ||
+      !parsed.turn_evaluation?.summary ||
+      !parsed.turn_evaluation?.improvement_tip ||
+      !parsed.turn_evaluation?.clarity_score ||
+      !parsed.turn_evaluation?.depth_score ||
+      !parsed.turn_evaluation?.relevance_score ||
+      !parsed.turn_evaluation?.structure_score;
+
+    this.logger.log(
+      `Interview turn generated by LLM. type=${interviewType}${usedPartialDefaults ? ' with partial defaults' : ''}`,
+    );
+
+    return {
+      interviewerMessage: parsed.interviewer_message?.trim() || fallback.interviewerMessage,
+      shouldFinish: parsed.should_finish ?? false,
+      source: 'llm',
+      evaluation: {
+        clarityScore: this.resolveScore(
+          parsed.turn_evaluation?.clarity_score,
+          fallback.evaluation.clarityScore,
+        ),
+        depthScore: this.resolveScore(
+          parsed.turn_evaluation?.depth_score,
+          fallback.evaluation.depthScore,
+        ),
+        relevanceScore: this.resolveScore(
+          parsed.turn_evaluation?.relevance_score,
+          fallback.evaluation.relevanceScore,
+        ),
+        structureScore: this.resolveScore(
+          parsed.turn_evaluation?.structure_score,
+          fallback.evaluation.structureScore,
+        ),
+        summary: parsed.turn_evaluation?.summary || fallback.evaluation.summary,
+        improvementTip:
+          parsed.turn_evaluation?.improvement_tip || fallback.evaluation.improvementTip,
+        mainGap: parsed.internal_assessment?.main_gap || fallback.evaluation.mainGap,
+        suggestedNextIntent:
+          parsed.internal_assessment?.next_intent || fallback.evaluation.suggestedNextIntent,
+        decisionRationale:
+          parsed.internal_assessment?.decision_rationale ||
+          fallback.evaluation.decisionRationale,
+      },
+    };
   }
 
   async generateFeedback(
     profile: UserProfile,
-    turns: InterviewTurnInput[],
+    interviewType: SessionInterviewType,
+    turns: InterviewPromptTurn[],
   ): Promise<GeneratedFeedback> {
-    const fallback = this.buildFallbackFeedback(profile, turns);
+    const fallback = this.buildFallbackFeedback(profile, interviewType, turns);
 
     if (!this.apiKey) {
+      this.logger.warn(
+        `Feedback using fallback because OPENAI_API_KEY is missing. type=${interviewType}`,
+      );
       return fallback;
     }
 
-    const prompt = [
-      'Analyze this mock interview and return strict JSON only.',
-      `Candidate area: ${profile.professionalArea}`,
-      `Candidate role: ${profile.currentPosition}`,
-      `Candidate seniority: ${profile.seniority}`,
-      `Interview type: ${profile.interviewType}`,
-      `Candidate objective: ${profile.objective}`,
-      `Turns: ${JSON.stringify(turns)}`,
-      'Return this JSON schema exactly:',
-      '{"overallScore":0,"strengths":[""],"weaknesses":[""],"recommendations":[""],"detailedAnalysis":""}',
-    ].join('\n');
+    const { systemPrompt, userPrompt } = this.promptService.buildFeedbackPrompts({
+      profile,
+      interviewType,
+      turns,
+    });
 
-    const content = await this.requestText(prompt);
+    const content = await this.llmService.requestJson({
+      apiKey: this.apiKey,
+      model: this.model,
+      systemPrompt,
+      userPrompt,
+      temperature: 0.4,
+    });
+
     if (!content) {
+      this.logger.warn(
+        `Feedback using fallback because OpenAI returned no content. type=${interviewType}`,
+      );
       return fallback;
     }
 
-    try {
-      const parsed = JSON.parse(content) as GeneratedFeedback;
-      if (
-        typeof parsed.overallScore === 'number' &&
-        Array.isArray(parsed.strengths) &&
-        Array.isArray(parsed.weaknesses) &&
-        Array.isArray(parsed.recommendations) &&
-        typeof parsed.detailedAnalysis === 'string'
-      ) {
-        return parsed;
-      }
-    } catch {
+    const parsed = parseStructuredInterviewFeedbackResponse(content);
+    if (!parsed) {
+      this.logger.warn(
+        `Feedback using fallback because OpenAI response was invalid JSON. type=${interviewType} content=${content.slice(0, 300)}`,
+      );
+      return fallback;
+    }
+
+    this.logger.log(`Interview feedback generated by LLM. type=${interviewType}`);
+
+    return {
+      overallScore: this.clampHundredScore(parsed.overallScore),
+      strengths: parsed.strengths.filter((item) => typeof item === 'string' && item.trim()),
+      weaknesses: parsed.weaknesses.filter((item) => typeof item === 'string' && item.trim()),
+      recommendations: parsed.recommendations.filter(
+        (item) => typeof item === 'string' && item.trim(),
+      ),
+      detailedAnalysis: parsed.detailedAnalysis || fallback.detailedAnalysis,
+    };
+  }
+
+  private buildFallbackInterviewTurn(
+    profile: UserProfile,
+    interviewType: SessionInterviewType,
+    turns: InterviewPromptTurn[],
+    maxTurns: number,
+  ): GeneratedInterviewTurn {
+    if (turns.length === 0) {
       return {
-        ...fallback,
-        detailedAnalysis: content,
+        interviewerMessage: this.buildOpeningQuestion(profile, interviewType),
+        shouldFinish: false,
+        source: 'fallback',
+        evaluation: {
+          clarityScore: 0,
+          depthScore: 0,
+          relevanceScore: 0,
+          structureScore: 0,
+          summary: 'Entrevista iniciada.',
+          improvementTip: 'Responda com contexto, acao e resultado para facilitar o aprofundamento.',
+          mainGap: 'not_applicable',
+          suggestedNextIntent: 'ask_context',
+          decisionRationale: 'Opening turn fallback.',
+        },
       };
     }
 
-    return fallback;
+    const lastAnsweredTurn = [...turns].reverse().find((turn) => turn.answer?.trim());
+    const answer = lastAnsweredTurn?.answer?.trim() || '';
+    const evaluation = this.buildFallbackTurnEvaluation(answer, interviewType);
+    const answeredTurns = turns.filter((turn) => turn.answer?.trim()).length;
+
+    return {
+      interviewerMessage:
+        answeredTurns >= maxTurns
+          ? 'Obrigado. Vamos encerrar por aqui e consolidar seu feedback final.'
+          : this.buildFollowUpQuestion(interviewType, answer),
+      shouldFinish: answeredTurns >= maxTurns,
+      source: 'fallback',
+      evaluation,
+    };
   }
 
-  private async requestText(prompt: string): Promise<string | null> {
-    try {
-      const response = await fetch('https://api.openai.com/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${this.apiKey}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          model: this.model,
-          temperature: 0.6,
-          response_format: { type: 'json_object' },
-          messages: [
-            {
-              role: 'system',
-              content: 'You are a senior interview coach building high quality mock interviews.',
-            },
-            {
-              role: 'user',
-              content: prompt,
-            },
-          ],
-        }),
-      });
+  private buildOpeningQuestion(
+    profile: UserProfile,
+    interviewType: SessionInterviewType,
+  ): string {
+    switch (interviewType) {
+      case 'TECHNICAL':
+        return `Para comecarmos, me conte sobre um projeto em que voce tomou uma decisao tecnica relevante como ${profile.currentPosition}.`;
+      case 'CULTURAL':
+        return 'Para comecarmos, que tipo de ambiente de trabalho faz voce render no seu melhor e por que?';
+      case 'BEHAVIORAL':
+      default:
+        return `Para comecarmos, me conte sobre uma situacao marcante da sua atuacao como ${profile.currentPosition} em que voce teve impacto direto.`;
+    }
+  }
 
-      if (!response.ok) {
-        return null;
+  private buildFollowUpQuestion(
+    interviewType: SessionInterviewType,
+    answer: string,
+  ): string {
+    if (this.isVagueAnswer(answer)) {
+      switch (interviewType) {
+        case 'TECHNICAL':
+          return 'Tudo bem. Entao me traga outro exemplo de decisao tecnica que voce lembra melhor, de preferencia com duas alternativas consideradas.';
+        case 'CULTURAL':
+          return 'Sem problema. Entao pense em uma situacao real em que a forma de trabalhar do time te ajudou ou te atrapalhou.';
+        case 'BEHAVIORAL':
+        default:
+          return 'Tudo bem. Entao pega outro caso que voce lembra melhor e me conta o contexto, o que estava acontecendo e qual foi sua atuacao direta.';
       }
+    }
 
-      const data = await response.json();
-      return data.choices?.[0]?.message?.content?.trim() || null;
-    } catch {
-      return null;
+    const excerpt = this.buildExcerpt(answer);
+
+    switch (interviewType) {
+      case 'TECHNICAL':
+        return `Voce citou ${excerpt}. Qual foi o principal trade-off tecnico dessa decisao?`;
+      case 'CULTURAL':
+        return `Quando voce fala em ${excerpt}, como isso aparece na pratica no dia a dia do time?`;
+      case 'BEHAVIORAL':
+      default:
+        return `Voce mencionou ${excerpt}. O que mudou de forma concreta depois da sua atuacao?`;
     }
   }
 
-  private getQuestioningGuide(interviewType: string): string {
-    if (interviewType === 'tecnica') {
-      return 'Focus on technical decisions, trade-offs, architecture, debugging and impact.';
-    }
-
-    if (interviewType === 'comportamental') {
-      return 'Focus on communication, ownership, conflict handling, prioritization and outcomes.';
-    }
-
-    return 'Balance technical depth with behavioral examples and decision making.';
-  }
-
-  private buildFallbackQuestion(profile: UserProfile, turns: InterviewTurnInput[]): string {
-    if (turns.length === 0) {
-      return `Para começarmos, me conte sobre sua experiência mais relevante em ${profile.professionalArea} como ${profile.currentPosition}.`;
-    }
-
-    const answeredTurns = turns.filter((turn) => turn.answer);
-    const lastTurn = answeredTurns[answeredTurns.length - 1];
-    const lastAnswer = lastTurn?.answer || 'sua resposta anterior';
-
-    if (profile.interviewType === 'tecnica') {
-      return `Você mencionou "${lastAnswer.slice(0, 80)}". Qual trade-off técnico foi mais difícil nessa situação e como você tomou a decisão?`;
-    }
-
-    if (profile.interviewType === 'comportamental') {
-      return `Pensando no contexto que você descreveu em "${lastAnswer.slice(0, 80)}", como você alinhou expectativas com outras pessoas envolvidas?`;
-    }
-
-    return `Aprofundando no que você comentou sobre "${lastAnswer.slice(0, 80)}", qual foi a principal decisão que você tomou e por quê?`;
-  }
-
-  private buildFallbackTurnEvaluation(answer: string): GeneratedTurnEvaluation {
-    const trimmed = answer.trim();
-    const lengthScore = Math.min(Math.max(Math.floor(trimmed.length / 35), 4), 9);
-
-    return {
-      clarityScore: lengthScore,
-      depthScore: Math.max(lengthScore - 1, 4),
-      relevanceScore: Math.min(lengthScore + 1, 9),
-      structureScore: Math.max(lengthScore - 1, 4),
-      summary:
-        trimmed.length > 180
-          ? 'Boa resposta inicial, com contexto suficiente para sustentar a entrevista.'
-          : 'Resposta objetiva, mas ainda com espaço para aprofundar contexto e impacto.',
-      improvementTip:
-        'Tente estruturar sua resposta em contexto, ação, resultado e aprendizado para ganhar mais clareza.',
-    };
-  }
-
-  private normalizeTurnEvaluation(
-    evaluation: GeneratedTurnEvaluation,
+  private buildFallbackTurnEvaluation(
+    answer: string,
+    interviewType: SessionInterviewType,
   ): GeneratedTurnEvaluation {
+    const trimmed = answer.trim();
+    const baseScore = this.isVagueAnswer(trimmed)
+      ? 2
+      : Math.min(Math.max(Math.floor(trimmed.length / 45), 4), 8);
+
     return {
-      clarityScore: this.clampScore(evaluation.clarityScore),
-      depthScore: this.clampScore(evaluation.depthScore),
-      relevanceScore: this.clampScore(evaluation.relevanceScore),
-      structureScore: this.clampScore(evaluation.structureScore),
-      summary: evaluation.summary,
-      improvementTip: evaluation.improvementTip,
+      clarityScore: baseScore,
+      depthScore: this.isVagueAnswer(trimmed) ? 1 : Math.max(baseScore - 1, 4),
+      relevanceScore: this.isVagueAnswer(trimmed) ? 2 : Math.min(baseScore + 1, 9),
+      structureScore: this.isVagueAnswer(trimmed) ? 1 : Math.max(baseScore - 1, 4),
+      summary: this.isVagueAnswer(trimmed)
+        ? 'A resposta foi vaga ou sem memoria suficiente para sustentar um follow-up valido.'
+        : trimmed.length > 180
+          ? 'Resposta com base suficiente para sustentar um follow-up mais especifico.'
+          : 'Resposta ainda curta; vale aprofundar contexto, acao e impacto.',
+      improvementTip: this.isVagueAnswer(trimmed)
+        ? 'Se nao lembrar desse caso, troque para outro exemplo real que voce consiga detalhar.'
+        : this.getImprovementTip(interviewType),
+      mainGap: this.getMainGap(trimmed, interviewType),
+      suggestedNextIntent: this.getSuggestedIntent(trimmed),
+      decisionRationale: this.isVagueAnswer(trimmed)
+        ? 'Fallback detected a vague answer and redirected to a new concrete example.'
+        : 'Fallback evaluation based on answer length and interview type.',
     };
+  }
+
+  private getImprovementTip(interviewType: SessionInterviewType): string {
+    switch (interviewType) {
+      case 'TECHNICAL':
+        return 'Explique a decisao, os trade-offs e como voce validou a solucao.';
+      case 'CULTURAL':
+        return 'Traga um caso real e mostre como voce age, nao apenas o que voce valoriza.';
+      case 'BEHAVIORAL':
+      default:
+        return 'Estruture a resposta em contexto, acao, resultado e aprendizado.';
+    }
+  }
+
+  private getMainGap(answer: string, interviewType: SessionInterviewType): string {
+    if (this.isVagueAnswer(answer)) {
+      return 'faltou um exemplo real para trabalhar';
+    }
+
+    if (answer.length < 80) {
+      return 'faltou contexto concreto';
+    }
+
+    if (interviewType === 'TECHNICAL' && !/trade|arquitet|cache|fila|latenc|escala|performance/i.test(answer)) {
+      return 'faltou profundidade tecnica e trade-off';
+    }
+
+    if (interviewType === 'CULTURAL' && !/time|feedback|lider|colabor|cultura|ambiente/i.test(answer)) {
+      return 'faltou exemplo pratico de comportamento no ambiente';
+    }
+
+    if (!/resultado|impact|melhor|aument|reduz|aprend/i.test(answer)) {
+      return 'faltou impacto concreto';
+    }
+
+    return 'faltou mais especificidade';
+  }
+
+  private getSuggestedIntent(answer: string): string {
+    if (this.isVagueAnswer(answer)) {
+      return 'ask_example';
+    }
+
+    if (answer.length < 80) {
+      return 'ask_context';
+    }
+
+    if (!/resultado|impact|m[eé]trica|numero|reduz|aument/i.test(answer)) {
+      return 'ask_result';
+    }
+
+    return 'increase_difficulty';
+  }
+
+  private buildFallbackFeedback(
+    profile: UserProfile,
+    interviewType: SessionInterviewType,
+    turns: InterviewPromptTurn[],
+  ): GeneratedFeedback {
+    const answeredTurns = turns.filter((turn) => turn.answer && turn.answer.trim().length > 0);
+    const scoreBase = Math.min(58 + answeredTurns.length * 7, 90);
+    const typeLabel = this.getInterviewTypeLabel(interviewType);
+
+    return {
+      overallScore: scoreBase,
+      strengths: [
+        `Boa aderencia ao formato da entrevista ${typeLabel.toLowerCase()}.`,
+        `Conseguiu sustentar a conversa no contexto de ${profile.currentPosition}.`,
+      ],
+      weaknesses: [
+        'Ainda pode aprofundar exemplos concretos e evidencias de impacto.',
+        'Algumas respostas podem ganhar mais estrutura e precisao.',
+      ],
+      recommendations: [
+        this.getImprovementTip(interviewType),
+        'Traga exemplos com contexto claro, acao direta e resultado observavel.',
+      ],
+      detailedAnalysis:
+        'A entrevista mostrou repertorio suficiente para seguir evoluindo, mas ainda ha espaco para respostas mais especificas, com mais clareza, profundidade e evidencias concretas.',
+    };
+  }
+
+  private getInterviewTypeLabel(interviewType: SessionInterviewType): string {
+    switch (interviewType) {
+      case 'TECHNICAL':
+        return 'Tecnica';
+      case 'CULTURAL':
+        return 'Cultural';
+      case 'BEHAVIORAL':
+      default:
+        return 'Comportamental';
+    }
+  }
+
+  private isVagueAnswer(answer: string): boolean {
+    const normalized = answer.trim().toLowerCase();
+
+    if (!normalized || normalized.length < 12) {
+      return true;
+    }
+
+    return [
+      'nao lembro',
+      'não lembro',
+      'nao me lembro',
+      'não me lembro',
+      'nao sei',
+      'não sei',
+      'sem lembrar',
+      'nao recordo',
+      'não recordo',
+      'nao tenho exemplo',
+      'não tenho exemplo',
+    ].some((token) => normalized.includes(token));
+  }
+
+  private buildExcerpt(answer: string): string {
+    const trimmed = answer.replace(/\s+/g, ' ').trim();
+    if (!trimmed) {
+      return 'esse ponto';
+    }
+
+    return `"${trimmed.slice(0, 90)}${trimmed.length > 90 ? '...' : ''}"`;
+  }
+
+  private resolveScore(score: number | undefined, fallback: number): number {
+    if (typeof score !== 'number' || !Number.isFinite(score)) {
+      return fallback;
+    }
+
+    return this.clampScore(score);
   }
 
   private clampScore(score: number): number {
     return Math.min(Math.max(Math.round(score), 0), 10);
   }
 
-  private buildFallbackFeedback(
-    profile: UserProfile,
-    turns: InterviewTurnInput[],
-  ): GeneratedFeedback {
-    const answeredTurns = turns.filter((turn) => turn.answer && turn.answer.trim().length > 0);
-    const scoreBase = Math.min(60 + answeredTurns.length * 8, 92);
-
-    return {
-      overallScore: scoreBase,
-      strengths: [
-        `Boa aderência ao contexto de ${profile.currentPosition}.`,
-        'Manteve consistência nas respostas ao longo da entrevista.',
-      ],
-      weaknesses: [
-        'Pode aprofundar mais exemplos concretos e métricas de impacto.',
-        'Algumas respostas podem ganhar mais estrutura e objetividade.',
-      ],
-      recommendations: [
-        'Praticar respostas no formato contexto, ação e resultado.',
-        'Trazer exemplos com impacto mensurável e decisões técnicas claras.',
-      ],
-      detailedAnalysis:
-        'A entrevista mostrou repertório suficiente para avançar, mas ainda há espaço para respostas mais específicas, com exemplos concretos e maior clareza na tomada de decisão.',
-    };
+  private clampHundredScore(score: number): number {
+    return Math.min(Math.max(Math.round(score), 0), 100);
   }
 }

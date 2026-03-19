@@ -19,7 +19,7 @@ export class InterviewsController {
 
   @Get('active')
   async getActiveInterview(@CurrentUser() user: { id: string }): Promise<any> {
-    return this.interviewsService.getActiveSession(user.id)
+    return this.interviewsService.getActiveSession(user.id);
   }
 
   @Post()
@@ -27,12 +27,16 @@ export class InterviewsController {
     @CurrentUser() user: { id: string },
     @Body() body: CreateInterviewDto,
   ): Promise<any> {
-    return this.interviewsService.createSession(user.id, body.mode)
+    return this.interviewsService.createSession(
+      user.id,
+      body.mode,
+      body.interviewType,
+    );
   }
 
   @Get()
   async listInterviews(@CurrentUser() user: { id: string }): Promise<any> {
-    return this.interviewsService.listSessions(user.id)
+    return this.interviewsService.listSessions(user.id);
   }
 
   @Get(':id')
@@ -40,7 +44,7 @@ export class InterviewsController {
     @CurrentUser() user: { id: string },
     @Param('id') id: string,
   ): Promise<any> {
-    return this.interviewsService.getSession(user.id, id)
+    return this.interviewsService.getSession(user.id, id);
   }
 
   @Post(':id/start')
@@ -48,7 +52,7 @@ export class InterviewsController {
     @CurrentUser() user: { id: string },
     @Param('id') id: string,
   ): Promise<any> {
-    return this.interviewsService.startSession(user.id, id)
+    return this.interviewsService.startSession(user.id, id);
   }
 
   @Post(':id/answer')
@@ -57,7 +61,7 @@ export class InterviewsController {
     @Param('id') id: string,
     @Body() body: SubmitInterviewAnswerDto,
   ): Promise<any> {
-    return this.interviewsService.submitAnswer(user.id, id, body.answer)
+    return this.interviewsService.submitAnswer(user.id, id, body.answer);
   }
 
   @Post(':id/finish')
@@ -65,6 +69,6 @@ export class InterviewsController {
     @CurrentUser() user: { id: string },
     @Param('id') id: string,
   ): Promise<any> {
-    return this.interviewsService.finishSession(user.id, id)
+    return this.interviewsService.finishSession(user.id, id);
   }
 }

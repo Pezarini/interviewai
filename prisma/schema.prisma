@@ -34,32 +34,42 @@ model UserProfile {
 }
 
 model InterviewSession {
-  id          String            @id @default(uuid())
-  userId      String            @map("user_id")
-  user        User              @relation(fields: [userId], references: [id], onDelete: Cascade)
-  status      InterviewStatus   @default(IN_PROGRESS)
-  mode        InterviewMode     @default(TEXT)
-  startedAt   DateTime          @default(now()) @map("started_at")
-  completedAt DateTime?         @map("completed_at")
-  createdAt   DateTime          @default(now()) @map("created_at")
-  updatedAt   DateTime          @updatedAt @map("updated_at")
-  turns       InterviewTurn[]
-  feedback    InterviewFeedback?
+  id             String            @id @default(uuid())
+  userId         String            @map("user_id")
+  user           User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status         InterviewStatus   @default(IN_PROGRESS)
+  mode           InterviewMode     @default(TEXT)
+  interviewType  String            @default("BEHAVIORAL") @map("interview_type")
+  startedAt      DateTime          @default(now()) @map("started_at")
+  completedAt    DateTime?         @map("completed_at")
+  createdAt      DateTime          @default(now()) @map("created_at")
+  updatedAt      DateTime          @updatedAt @map("updated_at")
+  lastActivityAt DateTime          @default(now()) @map("last_activity_at")
+  turns          InterviewTurn[]
+  feedback       InterviewFeedback?
 
   @@map("interview_sessions")
 }
 
 model InterviewTurn {
-  id                String           @id @default(uuid())
-  sessionId         String           @map("session_id")
-  session           InterviewSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
-  order             Int
-  question          String
-  answer            String?
-  transcript        String?
-  evaluationSummary String?          @map("evaluation_summary")
-  createdAt         DateTime         @default(now()) @map("created_at")
-  answeredAt        DateTime?        @map("answered_at")
+  id                  String           @id @default(uuid())
+  sessionId           String           @map("session_id")
+  session             InterviewSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  order               Int
+  question            String
+  answer              String?
+  transcript          String?
+  evaluationSummary   String?          @map("evaluation_summary")
+  improvementTip      String?          @map("improvement_tip")
+  mainGap             String?          @map("main_gap")
+  suggestedNextIntent String?          @map("suggested_next_intent")
+  decisionRationale   String?          @map("decision_rationale")
+  scoreClarity        Int?             @map("score_clarity")
+  scoreDepth          Int?             @map("score_depth")
+  scoreRelevance      Int?             @map("score_relevance")
+  scoreStructure      Int?             @map("score_structure")
+  createdAt           DateTime         @default(now()) @map("created_at")
+  answeredAt          DateTime?        @map("answered_at")
 
   @@unique([sessionId, order])
   @@map("interview_turns")

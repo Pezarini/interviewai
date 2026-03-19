@@ -9,10 +9,12 @@ import {
   AiService,
   GeneratedFeedback,
   GeneratedTurnEvaluation,
+  InterviewPromptTurn,
+  SessionInterviewType,
 } from '../ai/ai.service';
 import { PrismaService } from '../../prisma/prisma.service';
 
-const MAX_TURNS = 5;
+const MAX_TURNS = 1;
 
 type SessionStatus = 'IN_PROGRESS' | 'COMPLETED';
 type SessionMode = 'TEXT';
@@ -26,6 +28,9 @@ interface InterviewTurnRecord {
   transcript: string | null;
   evaluationSummary: string | null;
   improvementTip: string | null;
+  mainGap: string | null;
+  suggestedNextIntent: string | null;
+  decisionRationale: string | null;
   scoreClarity: number | null;
   scoreDepth: number | null;
   scoreRelevance: number | null;
@@ -56,6 +61,7 @@ interface InterviewSessionRecord {
   userId: string;
   status: SessionStatus;
   mode: SessionMode;
+  interviewType: SessionInterviewType;
   startedAt: Date;
   completedAt: Date | null;
   createdAt: Date;
@@ -75,10 +81,14 @@ export class InterviewsService {
     private readonly aiService: AiService,
   ) {}
 
-  async createSession(userId: string, mode: SessionMode = 'TEXT') {
+  async createSession(
+    userId: string,
+    mode: SessionMode = 'TEXT',
+    interviewType: SessionInterviewType = 'BEHAVIORAL',
+  ) {
     await this.ensureProfile(userId);
 
-    const existingSession = await this.findActiveSession(userId);
+    const existingSession = await this.findActiveSession(userId, interviewType);
     if (existingSession) {
       return {
         session: existingSession,
@@ -92,9 +102,19 @@ export class InterviewsService {
     const sessionId = randomUUID();
     await this.prisma.$executeRaw(Prisma.sql`
       INSERT INTO "interview_sessions" (
-        "id", "user_id", "status", "mode", "started_at", "created_at", "updated_at", "last_activity_at"
+        "id", "user_id", "status", "mode", "interview_type", "started_at", "created_at", "updated_at", "last_activity_at"
       )
-      VALUES (${sessionId}, ${userId}, 'IN_PROGRESS', ${mode}::"InterviewMode", NOW(), NOW(), NOW(), NOW())
+      VALUES (
+        ${sessionId},
+        ${userId},
+        'IN_PROGRESS',
+        ${mode}::"InterviewMode",
+        ${interviewType},
+        NOW(),
+        NOW(),
+        NOW(),
+        NOW()
+      )
     `);
 
     const session = await this.getSession(userId, sessionId);
@@ -113,6 +133,7 @@ export class InterviewsService {
       FROM "interview_sessions"
       WHERE "user_id" = ${userId}
       ORDER BY "last_activity_at" DESC, "created_at" DESC
+      LIMIT 5
     `);
 
     return Promise.all(sessionRows.map((session) => this.mapSession(session)));
@@ -164,21 +185,23 @@ export class InterviewsService {
       return this.completeSession(session.id, userId, profile);
     }
 
-    const question = await this.aiService.generateQuestion(
+    const generatedTurn = await this.aiService.runInterviewTurn(
       profile,
-      session.turns.map((turn) => ({
-        order: turn.order,
-        question: turn.question,
-        answer: turn.answer,
-      })),
+      session.interviewType,
+      this.toPromptTurns(session.turns),
+      MAX_TURNS,
     );
 
-    await this.createTurn(session.id, session.turns.length + 1, question);
+    await this.createTurn(
+      session.id,
+      session.turns.length + 1,
+      generatedTurn.interviewerMessage,
+    );
     const updatedSession = await this.getSession(userId, session.id);
 
     return {
       session: updatedSession,
-      currentQuestion: question,
+      currentQuestion: generatedTurn.interviewerMessage,
       currentTurnOrder: updatedSession.currentTurnOrder,
       progress: updatedSession.progress,
       isComplete: false,
@@ -202,20 +225,35 @@ export class InterviewsService {
       throw new BadRequestException('Current turn has already been answered');
     }
 
-    const evaluation = await this.aiService.evaluateTurn(
-      profile,
-      currentTurn.question,
-      answer,
+    const turnsForModel = this.toPromptTurns(
+      session.turns.map((turn) =>
+        turn.id === currentTurn.id
+          ? {
+              ...turn,
+              answer,
+            }
+          : turn,
+      ),
     );
 
-    await this.updateAnsweredTurn(currentTurn.id, answer, evaluation);
+    const generatedTurn = await this.aiService.runInterviewTurn(
+      profile,
+      session.interviewType,
+      turnsForModel,
+      MAX_TURNS,
+    );
+
+    await this.updateAnsweredTurn(currentTurn.id, answer, generatedTurn.evaluation);
 
     const refreshedSession = await this.getSession(userId, sessionId);
     const lastTurnEvaluation = refreshedSession.turns.find(
       (turn) => turn.id === currentTurn.id,
     );
 
-    if (refreshedSession.progress.answeredTurns >= MAX_TURNS) {
+    if (
+      refreshedSession.progress.answeredTurns >= MAX_TURNS ||
+      generatedTurn.shouldFinish
+    ) {
       const completed = await this.completeSession(sessionId, userId, profile);
       return {
         ...completed,
@@ -223,21 +261,16 @@ export class InterviewsService {
       };
     }
 
-    const nextQuestion = await this.aiService.generateQuestion(
-      profile,
-      refreshedSession.turns.map((turn) => ({
-        order: turn.order,
-        question: turn.question,
-        answer: turn.answer,
-      })),
+    await this.createTurn(
+      sessionId,
+      refreshedSession.turns.length + 1,
+      generatedTurn.interviewerMessage,
     );
-
-    await this.createTurn(sessionId, refreshedSession.turns.length + 1, nextQuestion);
     const updatedSession = await this.getSession(userId, sessionId);
 
     return {
       session: updatedSession,
-      currentQuestion: nextQuestion,
+      currentQuestion: generatedTurn.interviewerMessage,
       currentTurnOrder: updatedSession.currentTurnOrder,
       progress: updatedSession.progress,
       lastTurnEvaluation,
@@ -265,11 +298,8 @@ export class InterviewsService {
     if (!session.feedback) {
       const generatedFeedback = await this.aiService.generateFeedback(
         profile,
-        session.turns.map((turn) => ({
-          order: turn.order,
-          question: turn.question,
-          answer: turn.answer,
-        })),
+        session.interviewType,
+        this.toPromptTurns(session.turns),
       );
 
       await this.upsertFeedback(sessionId, generatedFeedback);
@@ -319,6 +349,9 @@ export class InterviewsService {
           "transcript" = ${answer},
           "evaluation_summary" = ${evaluation.summary},
           "improvement_tip" = ${evaluation.improvementTip},
+          "main_gap" = ${evaluation.mainGap},
+          "suggested_next_intent" = ${evaluation.suggestedNextIntent},
+          "decision_rationale" = ${evaluation.decisionRationale},
           "score_clarity" = ${evaluation.clarityScore},
           "score_depth" = ${evaluation.depthScore},
           "score_relevance" = ${evaluation.relevanceScore},
@@ -377,14 +410,28 @@ export class InterviewsService {
     return profile;
   }
 
-  private async findActiveSession(userId: string) {
-    const rows = await this.prisma.$queryRaw<Array<any>>(Prisma.sql`
-      SELECT *
-      FROM "interview_sessions"
-      WHERE "user_id" = ${userId} AND "status" = 'IN_PROGRESS'
-      ORDER BY "last_activity_at" DESC
-      LIMIT 1
-    `);
+  private async findActiveSession(
+    userId: string,
+    interviewType?: SessionInterviewType,
+  ) {
+    const rows = interviewType
+      ? await this.prisma.$queryRaw<Array<any>>(Prisma.sql`
+          SELECT *
+          FROM "interview_sessions"
+          WHERE "user_id" = ${userId}
+            AND "status" = 'IN_PROGRESS'
+            AND "interview_type" = ${interviewType}
+          ORDER BY "last_activity_at" DESC
+          LIMIT 1
+        `)
+      : await this.prisma.$queryRaw<Array<any>>(Prisma.sql`
+          SELECT *
+          FROM "interview_sessions"
+          WHERE "user_id" = ${userId}
+            AND "status" = 'IN_PROGRESS'
+          ORDER BY "last_activity_at" DESC
+          LIMIT 1
+        `);
 
     if (!rows[0]) {
       return null;
@@ -426,15 +473,22 @@ export class InterviewsService {
       transcript: turn.transcript,
       evaluationSummary: turn.evaluation_summary,
       improvementTip: turn.improvement_tip,
+      mainGap: turn.main_gap,
+      suggestedNextIntent: turn.suggested_next_intent,
+      decisionRationale: turn.decision_rationale,
       scoreClarity: turn.score_clarity === null ? null : Number(turn.score_clarity),
       scoreDepth: turn.score_depth === null ? null : Number(turn.score_depth),
-      scoreRelevance: turn.score_relevance === null ? null : Number(turn.score_relevance),
-      scoreStructure: turn.score_structure === null ? null : Number(turn.score_structure),
+      scoreRelevance:
+        turn.score_relevance === null ? null : Number(turn.score_relevance),
+      scoreStructure:
+        turn.score_structure === null ? null : Number(turn.score_structure),
       createdAt: turn.created_at,
       answeredAt: turn.answered_at,
     }));
 
-    const answeredTurns = turns.filter((turn) => turn.answer && turn.answer.trim().length > 0);
+    const answeredTurns = turns.filter(
+      (turn) => turn.answer && turn.answer.trim().length > 0,
+    );
     const openTurn = turns.find((turn) => !turn.answer) || null;
 
     return {
@@ -442,6 +496,7 @@ export class InterviewsService {
       userId: row.user_id,
       status: row.status,
       mode: row.mode,
+      interviewType: this.normalizeInterviewType(row.interview_type),
       startedAt: row.started_at,
       completedAt: row.completed_at,
       createdAt: row.created_at,
@@ -468,5 +523,21 @@ export class InterviewsService {
       currentQuestion: openTurn?.question || null,
       currentTurnOrder: openTurn?.order || null,
     };
+  }
+
+  private toPromptTurns(turns: Array<{ order: number; question: string; answer: string | null }>): InterviewPromptTurn[] {
+    return turns.map((turn) => ({
+      order: turn.order,
+      question: turn.question,
+      answer: turn.answer,
+    }));
+  }
+
+  private normalizeInterviewType(value: string | null | undefined): SessionInterviewType {
+    if (value === 'TECHNICAL' || value === 'CULTURAL') {
+      return value;
+    }
+
+    return 'BEHAVIORAL';
   }
 }
