@@ -16,6 +16,16 @@ export interface InterviewPromptTurn {
   answer: string | null;
 }
 
+export interface ResumeContext {
+  summary: string;
+  structuredData: Record<string, any>;
+}
+
+export interface GeneratedResumeProfile {
+  summary: string;
+  structuredData: Record<string, any>;
+}
+
 export interface GeneratedTurnEvaluation {
   clarityScore: number;
   depthScore: number;
@@ -63,8 +73,9 @@ export class AiService {
     interviewType: SessionInterviewType,
     turns: InterviewPromptTurn[],
     maxTurns: number,
+    resumeContext?: ResumeContext | null,
   ): Promise<GeneratedInterviewTurn> {
-    const fallback = this.buildFallbackInterviewTurn(profile, interviewType, turns, maxTurns);
+    const fallback = this.buildFallbackInterviewTurn(profile, interviewType, turns, maxTurns, resumeContext);
 
     if (!this.apiKey) {
       this.logger.warn(
@@ -78,6 +89,7 @@ export class AiService {
       interviewType,
       turns,
       maxTurns,
+      resumeContext,
     });
 
     const content = await this.llmService.requestJson({
@@ -156,8 +168,9 @@ export class AiService {
     profile: UserProfile,
     interviewType: SessionInterviewType,
     turns: InterviewPromptTurn[],
+    resumeContext?: ResumeContext | null,
   ): Promise<GeneratedFeedback> {
-    const fallback = this.buildFallbackFeedback(profile, interviewType, turns);
+    const fallback = this.buildFallbackFeedback(profile, interviewType, turns, resumeContext);
 
     if (!this.apiKey) {
       this.logger.warn(
@@ -170,6 +183,7 @@ export class AiService {
       profile,
       interviewType,
       turns,
+      resumeContext,
     });
 
     const content = await this.llmService.requestJson({
@@ -208,15 +222,83 @@ export class AiService {
     };
   }
 
+  async generateResumeProfile(
+    rawText: string,
+    profile: UserProfile,
+  ): Promise<GeneratedResumeProfile> {
+    const fallback = this.buildFallbackResumeProfile(rawText, profile);
+
+    if (!this.apiKey) {
+      this.logger.warn('Resume parsing using fallback because OPENAI_API_KEY is missing.');
+      return fallback;
+    }
+
+    const prompt = [
+      'Extract a structured candidate profile from the resume text and return valid JSON only.',
+      `Interview language: ${profile.interviewLanguage}`,
+      `Candidate professional area: ${profile.professionalArea}`,
+      `Candidate current role: ${profile.currentPosition}`,
+      `Candidate seniority: ${profile.seniority}`,
+      '',
+      'Resume text:',
+      rawText.slice(0, 12000),
+      '',
+      'Return this JSON shape exactly:',
+      '{',
+      '  "summary": "string",',
+      '  "structuredData": {',
+      '    "headline": "string",',
+      '    "skills": ["string"],',
+      '    "projects": ["string"],',
+      '    "roles": [',
+      '      {"title": "string", "company": "string", "highlights": ["string"]}',
+      '    ],',
+      '    "senioritySignals": ["string"]',
+      '  }',
+      '}',
+    ].join('\n');
+
+    const content = await this.llmService.requestJson({
+      apiKey: this.apiKey,
+      model: this.model,
+      systemPrompt: 'You are an expert at converting resumes into concise structured hiring context.',
+      userPrompt: prompt,
+      temperature: 0.2,
+    });
+
+    if (!content) {
+      return fallback;
+    }
+
+    try {
+      const parsed = JSON.parse(content) as GeneratedResumeProfile;
+      if (
+        typeof parsed?.summary === 'string' &&
+        parsed?.structuredData &&
+        typeof parsed.structuredData === 'object'
+      ) {
+        return {
+          summary: parsed.summary,
+          structuredData: parsed.structuredData,
+        };
+      }
+    } catch {
+      return fallback;
+    }
+
+    return fallback;
+  }
+
   private buildFallbackInterviewTurn(
     profile: UserProfile,
     interviewType: SessionInterviewType,
     turns: InterviewPromptTurn[],
     maxTurns: number,
+    resumeContext?: ResumeContext | null,
   ): GeneratedInterviewTurn {
     if (turns.length === 0) {
       return {
-        interviewerMessage: this.buildOpeningQuestion(profile, interviewType),
+        interviewerMessage: this.buildOpeningQuestion(profile, interviewType, resumeContext),
         shouldFinish: false,
         source: 'fallback',
         evaluation: {
@@ -242,7 +324,7 @@ export class AiService {
       interviewerMessage:
         answeredTurns >= maxTurns
           ? 'Obrigado. Vamos encerrar por aqui e consolidar seu feedback final.'
-          : this.buildFollowUpQuestion(interviewType, answer),
+          : this.buildFollowUpQuestion(interviewType, answer, resumeContext),
       shouldFinish: answeredTurns >= maxTurns,
       source: 'fallback',
       evaluation,
@@ -252,26 +334,34 @@ export class AiService {
   private buildOpeningQuestion(
     profile: UserProfile,
     interviewType: SessionInterviewType,
+    resumeContext?: ResumeContext | null,
   ): string {
+    const resumeProject = this.getFirstResumeProject(resumeContext);
+
     switch (interviewType) {
       case 'TECHNICAL':
-        return `Para comecarmos, me conte sobre um projeto em que voce tomou uma decisao tecnica relevante como ${profile.currentPosition}.`;
+        return resumeProject
+          ? `Para comecarmos, no seu curriculo aparece o projeto ${resumeProject}. Qual foi a decisao tecnica mais importante ali e por que voce seguiu por esse caminho?`
+          : `Para comecarmos, me conte sobre um projeto em que voce tomou uma decisao tecnica relevante como ${profile.currentPosition}.`;
       case 'CULTURAL':
         return 'Para comecarmos, que tipo de ambiente de trabalho faz voce render no seu melhor e por que?';
       case 'BEHAVIORAL':
       default:
-        return `Para comecarmos, me conte sobre uma situacao marcante da sua atuacao como ${profile.currentPosition} em que voce teve impacto direto.`;
+        return resumeProject
+          ? `Para comecarmos, pensando no projeto ${resumeProject}, me conte uma situacao em que sua atuacao teve impacto direto.`
+          : `Para comecarmos, me conte sobre uma situacao marcante da sua atuacao como ${profile.currentPosition} em que voce teve impacto direto.`;
     }
   }
 
   private buildFollowUpQuestion(
     interviewType: SessionInterviewType,
     answer: string,
+    resumeContext?: ResumeContext | null,
   ): string {
     if (this.isVagueAnswer(answer)) {
       switch (interviewType) {
         case 'TECHNICAL':
-          return 'Tudo bem. Entao me traga outro exemplo de decisao tecnica que voce lembra melhor, de preferencia com duas alternativas consideradas.';
+          return 'Tudo bem. Entao me traga outro exemplo de decisao tecnica que voce lembra melhor, de preferencia ligado ao seu curriculo ou a um projeto recente.';
         case 'CULTURAL':
           return 'Sem problema. Entao pense em uma situacao real em que a forma de trabalhar do time te ajudou ou te atrapalhou.';
         case 'BEHAVIORAL':
@@ -284,7 +374,9 @@ export class AiService {
 
     switch (interviewType) {
       case 'TECHNICAL':
-        return `Voce citou ${excerpt}. Qual foi o principal trade-off tecnico dessa decisao?`;
+        return resumeContext
+          ? `Voce citou ${excerpt}. Que trade-off tecnico essa decisao trouxe no contexto do seu historico com ${this.getResumeSkillHint(resumeContext)}?`
+          : `Voce citou ${excerpt}. Qual foi o principal trade-off tecnico dessa decisao?`;
       case 'CULTURAL':
         return `Quando voce fala em ${excerpt}, como isso aparece na pratica no dia a dia do time?`;
       case 'BEHAVIORAL':
@@ -320,6 +412,56 @@ export class AiService {
       decisionRationale: this.isVagueAnswer(trimmed)
         ? 'Fallback detected a vague answer and redirected to a new concrete example.'
         : 'Fallback evaluation based on answer length and interview type.',
+    };
+  }
+
+  private buildFallbackFeedback(
+    profile: UserProfile,
+    interviewType: SessionInterviewType,
+    turns: InterviewPromptTurn[],
+    resumeContext?: ResumeContext | null,
+  ): GeneratedFeedback {
+    const answeredTurns = turns.filter((turn) => turn.answer && turn.answer.trim().length > 0);
+    const scoreBase = Math.min(58 + answeredTurns.length * 7, 90);
+    const typeLabel = this.getInterviewTypeLabel(interviewType);
+    const resumeNote = resumeContext ? ' O curriculo ajudou a personalizar o contexto da conversa.' : '';
+
+    return {
+      overallScore: scoreBase,
+      strengths: [
+        `Boa aderencia ao formato da entrevista ${typeLabel.toLowerCase()}.`,
+        `Conseguiu sustentar a conversa no contexto de ${profile.currentPosition}.`,
+      ],
+      weaknesses: [
+        'Ainda pode aprofundar exemplos concretos e evidencias de impacto.',
+        'Algumas respostas podem ganhar mais estrutura e precisao.',
+      ],
+      recommendations: [
+        this.getImprovementTip(interviewType),
+        'Traga exemplos com contexto claro, acao direta e resultado observavel.',
+      ],
+      detailedAnalysis:
+        `A entrevista mostrou repertorio suficiente para seguir evoluindo, mas ainda ha espaco para respostas mais especificas, com mais clareza, profundidade e evidencias concretas.${resumeNote}`,
+    };
+  }
+
+  private buildFallbackResumeProfile(
+    rawText: string,
+    profile: UserProfile,
+  ): GeneratedResumeProfile {
+    const cleaned = rawText.replace(/\s+/g, ' ').trim();
+    const skillMatches = cleaned.match(/Node\.js|TypeScript|JavaScript|React|Next\.js|NestJS|MongoDB|PostgreSQL|AWS|Docker/gi) || [];
+    const uniqueSkills = [...new Set(skillMatches)].slice(0, 8);
+
+    return {
+      summary: `Curriculo processado para entrevistas mais personalizadas de ${profile.currentPosition}.`,
+      structuredData: {
+        headline: `${profile.currentPosition} em ${profile.professionalArea}`,
+        skills: uniqueSkills,
+        projects: [],
+        roles: [],
+        senioritySignals: [profile.seniority],
+      },
     };
   }
 
@@ -375,34 +517,6 @@ export class AiService {
     return 'increase_difficulty';
   }
 
-  private buildFallbackFeedback(
-    profile: UserProfile,
-    interviewType: SessionInterviewType,
-    turns: InterviewPromptTurn[],
-  ): GeneratedFeedback {
-    const answeredTurns = turns.filter((turn) => turn.answer && turn.answer.trim().length > 0);
-    const scoreBase = Math.min(58 + answeredTurns.length * 7, 90);
-    const typeLabel = this.getInterviewTypeLabel(interviewType);
-
-    return {
-      overallScore: scoreBase,
-      strengths: [
-        `Boa aderencia ao formato da entrevista ${typeLabel.toLowerCase()}.`,
-        `Conseguiu sustentar a conversa no contexto de ${profile.currentPosition}.`,
-      ],
-      weaknesses: [
-        'Ainda pode aprofundar exemplos concretos e evidencias de impacto.',
-        'Algumas respostas podem ganhar mais estrutura e precisao.',
-      ],
-      recommendations: [
-        this.getImprovementTip(interviewType),
-        'Traga exemplos com contexto claro, acao direta e resultado observavel.',
-      ],
-      detailedAnalysis:
-        'A entrevista mostrou repertorio suficiente para seguir evoluindo, mas ainda ha espaco para respostas mais especificas, com mais clareza, profundidade e evidencias concretas.',
-    };
-  }
-
   private getInterviewTypeLabel(interviewType: SessionInterviewType): string {
     switch (interviewType) {
       case 'TECHNICAL':
@@ -413,6 +527,22 @@ export class AiService {
       default:
         return 'Comportamental';
     }
+  }
+
+  private getFirstResumeProject(resumeContext?: ResumeContext | null): string | null {
+    const projects = Array.isArray(resumeContext?.structuredData?.projects)
+      ? resumeContext?.structuredData?.projects
+      : [];
+
+    return typeof projects?.[0] === 'string' ? projects[0] : null;
+  }
+
+  private getResumeSkillHint(resumeContext?: ResumeContext | null): string {
+    const skills = Array.isArray(resumeContext?.structuredData?.skills)
+      ? resumeContext?.structuredData?.skills
+      : [];
+
+    return typeof skills?.[0] === 'string' ? skills[0] : 'sua stack principal';
   }
 
   private isVagueAnswer(answer: string): boolean {

@@ -13,8 +13,9 @@ import {
   SessionInterviewType,
 } from '../ai/ai.service';
 import { PrismaService } from '../../prisma/prisma.service';
+import { ResumeService } from '../resume/resume.service';
 
-const MAX_TURNS = 1;
+const MAX_TURNS = 2;
 
 type SessionStatus = 'IN_PROGRESS' | 'COMPLETED';
 type SessionMode = 'TEXT';
@@ -79,6 +80,7 @@ export class InterviewsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly aiService: AiService,
+    private readonly resumeService: ResumeService,
   ) {}
 
   async createSession(
@@ -157,6 +159,7 @@ export class InterviewsService {
   async startSession(userId: string, sessionId: string) {
     const profile = await this.ensureProfile(userId);
     const session = await this.getSession(userId, sessionId);
+    const resumeContext = await this.resumeService.getResumeContext(userId);
 
     if (session.status === 'COMPLETED') {
       return {
@@ -182,7 +185,7 @@ export class InterviewsService {
     }
 
     if (session.progress.answeredTurns >= MAX_TURNS) {
-      return this.completeSession(session.id, userId, profile);
+      return this.completeSession(session.id, userId, profile, resumeContext);
     }
 
     const generatedTurn = await this.aiService.runInterviewTurn(
@@ -190,6 +193,7 @@ export class InterviewsService {
       session.interviewType,
       this.toPromptTurns(session.turns),
       MAX_TURNS,
+      resumeContext,
     );
 
     await this.createTurn(
@@ -211,6 +215,7 @@ export class InterviewsService {
   async submitAnswer(userId: string, sessionId: string, answer: string) {
     const profile = await this.ensureProfile(userId);
     const session = await this.getSession(userId, sessionId);
+    const resumeContext = await this.resumeService.getResumeContext(userId);
 
     if (session.status === 'COMPLETED') {
       throw new BadRequestException('Interview session is already completed');
@@ -241,6 +246,7 @@ export class InterviewsService {
       session.interviewType,
       turnsForModel,
       MAX_TURNS,
+      resumeContext,
     );
 
     await this.updateAnsweredTurn(currentTurn.id, answer, generatedTurn.evaluation);
@@ -254,7 +260,7 @@ export class InterviewsService {
       refreshedSession.progress.answeredTurns >= MAX_TURNS ||
       generatedTurn.shouldFinish
     ) {
-      const completed = await this.completeSession(sessionId, userId, profile);
+      const completed = await this.completeSession(sessionId, userId, profile, resumeContext);
       return {
         ...completed,
         lastTurnEvaluation,
@@ -280,8 +286,9 @@ export class InterviewsService {
 
   async finishSession(userId: string, sessionId: string) {
     const profile = await this.ensureProfile(userId);
+    const resumeContext = await this.resumeService.getResumeContext(userId);
     await this.getSession(userId, sessionId);
-    return this.completeSession(sessionId, userId, profile);
+    return this.completeSession(sessionId, userId, profile, resumeContext);
   }
 
   async getActiveSession(userId: string) {
@@ -292,6 +299,7 @@ export class InterviewsService {
     sessionId: string,
     userId: string,
     profile: UserProfile,
+    resumeContext: Awaited<ReturnType<ResumeService['getResumeContext']>>,
   ) {
     const session = await this.getSession(userId, sessionId);
 
@@ -300,6 +308,7 @@ export class InterviewsService {
         profile,
         session.interviewType,
         this.toPromptTurns(session.turns),
+        resumeContext,
       );
 
       await this.upsertFeedback(sessionId, generatedFeedback);

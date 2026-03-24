@@ -6,6 +6,7 @@ import { PrismaService } from './prisma/prisma.service';
 import { OnboardingModule } from './modules/onboarding/onboarding.module';
 import { AiModule } from './modules/ai/ai.module';
 import { InterviewsModule } from './modules/interviews/interviews.module';
+import { ResumeModule } from './modules/resume/resume.module';
 
 @Module({
   imports: [
@@ -18,6 +19,7 @@ import { InterviewsModule } from './modules/interviews/interviews.module';
     OnboardingModule,
     AiModule,
     InterviewsModule,
+    ResumeModule,
   ],
   controllers: [],
   providers: [PrismaService],

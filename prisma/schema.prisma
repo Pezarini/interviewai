@@ -7,12 +7,13 @@ datasource db {
 }
 
 model User {
-  id         String             @id @default(uuid())
-  email      String             @unique
-  password   String
-  createdAt  DateTime           @default(now()) @map("created_at")
-  profile    UserProfile?
-  interviews InterviewSession[]
+  id            String             @id @default(uuid())
+  email         String             @unique
+  password      String
+  createdAt     DateTime           @default(now()) @map("created_at")
+  profile       UserProfile?
+  resumeProfile UserResumeProfile?
+  interviews    InterviewSession[]
 
   @@map("users")
 }
@@ -31,6 +32,21 @@ model UserProfile {
   updatedAt         DateTime @updatedAt @map("updated_at")
 
   @@map("user_profile")
+}
+
+model UserResumeProfile {
+  id            String   @id @default(uuid())
+  userId        String   @unique @map("user_id")
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fileName      String   @map("file_name")
+  rawText       String   @map("raw_text")
+  summary       String
+  structuredData Json    @map("structured_data")
+  parsingStatus String   @default("completed") @map("parsing_status")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  @@map("user_resume_profiles")
 }
 
 model InterviewSession {

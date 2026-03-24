@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { UserProfile } from '@prisma/client';
-import { InterviewPromptTurn, SessionInterviewType } from './ai.service';
+import { InterviewPromptTurn, ResumeContext, SessionInterviewType } from './ai.service';
 import { PromptLoaderService } from './prompt-loader.service';
 
 interface BuildTurnPromptInput {
@@ -8,12 +8,14 @@ interface BuildTurnPromptInput {
   interviewType: SessionInterviewType;
   turns: InterviewPromptTurn[];
   maxTurns: number;
+  resumeContext?: ResumeContext | null;
 }
 
 interface BuildFeedbackPromptInput {
   profile: UserProfile;
   interviewType: SessionInterviewType;
   turns: InterviewPromptTurn[];
+  resumeContext?: ResumeContext | null;
 }
 
 @Injectable()
@@ -43,14 +45,18 @@ export class InterviewPromptService {
         `Candidate objective: ${input.profile.objective}`,
         `Target turn: ${turnNumber} of ${input.maxTurns}`,
         '',
+        'Resume context:',
+        this.buildResumeSummary(input.resumeContext),
+        '',
         'Conversation summary:',
         this.buildTurnsSummary(input.turns),
         '',
         'Task:',
         input.turns.length === 0
-          ? 'Start the interview naturally with the first interviewer message.'
+          ? 'Start the interview naturally with the first interviewer message, using the resume when relevant.'
           : 'Assess the latest answer and continue the interview with the best next interviewer message.',
         'The next interviewer message must feel like a real interviewer following up in context.',
+        'If resume data exists, prefer examples, technologies, projects or roles already present there when it improves realism.',
         'If the latest answer is vague, ask for context or a concrete example.',
         'If the latest answer is strong, raise the level naturally.',
         'If the topic feels exhausted, switch to another relevant axis.',
@@ -96,6 +102,9 @@ export class InterviewPromptService {
         `Candidate seniority: ${input.profile.seniority}`,
         `Candidate objective: ${input.profile.objective}`,
         '',
+        'Resume context:',
+        this.buildResumeSummary(input.resumeContext),
+        '',
         'Full interview transcript:',
         this.buildTurnsSummary(input.turns),
         '',
@@ -123,5 +132,16 @@ export class InterviewPromptService {
         return `Turn ${turn.order}\nInterviewer: ${turn.question}\nCandidate: ${answer}`;
       })
       .join('\n\n');
+  }
+
+  private buildResumeSummary(resumeContext?: ResumeContext | null): string {
+    if (!resumeContext) {
+      return 'No resume uploaded.';
+    }
+
+    return [
+      `Summary: ${resumeContext.summary}`,
+      `Structured profile: ${JSON.stringify(resumeContext.structuredData)}`,
+    ].join('\n');
   }
 }
