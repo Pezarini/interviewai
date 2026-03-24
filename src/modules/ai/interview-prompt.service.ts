@@ -67,7 +67,7 @@ export class InterviewPromptService {
         '  "internal_assessment": {',
         '    "answer_quality": "not_applicable | weak | medium | strong",',
         '    "main_gap": "string",',
-        '    "next_intent": "ask_context | ask_example | ask_result | ask_metric | probe_tradeoff | test_consistency | increase_difficulty | switch_topic",',
+        '    "next_intent": "ask_context | ask_example | ask_result | ask_metric | probe_tradeoff | probe_alternative | probe_scale_limit | probe_failure_mode | probe_operational_cost | probe_decision_criteria | probe_debugging_process | probe_ownership | probe_conflict | probe_prioritization | probe_pressure | probe_feedback_response | probe_work_style | probe_alignment | probe_disagreement | test_consistency | increase_difficulty | switch_topic",',
         '    "decision_rationale": "string"',
         '  },',
         '  "turn_evaluation": {',

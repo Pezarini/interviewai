@@ -75,7 +75,13 @@ export class AiService {
     maxTurns: number,
     resumeContext?: ResumeContext | null,
   ): Promise<GeneratedInterviewTurn> {
-    const fallback = this.buildFallbackInterviewTurn(profile, interviewType, turns, maxTurns, resumeContext);
+    const fallback = this.buildFallbackInterviewTurn(
+      profile,
+      interviewType,
+      turns,
+      maxTurns,
+      resumeContext,
+    );
 
     if (!this.apiKey) {
       this.logger.warn(
@@ -298,7 +304,7 @@ export class AiService {
   ): GeneratedInterviewTurn {
     if (turns.length === 0) {
       return {
-        interviewerMessage: this.buildOpeningQuestion(profile, interviewType, resumeContext),
+        interviewerMessage: this.buildMinimalOpeningQuestion(profile, interviewType, resumeContext),
         shouldFinish: false,
         source: 'fallback',
         evaluation: {
@@ -307,7 +313,7 @@ export class AiService {
           relevanceScore: 0,
           structureScore: 0,
           summary: 'Entrevista iniciada.',
-          improvementTip: 'Responda com contexto, acao e resultado para facilitar o aprofundamento.',
+          improvementTip: this.buildMinimalImprovementTip(interviewType),
           mainGap: 'not_applicable',
           suggestedNextIntent: 'ask_context',
           decisionRationale: 'Opening turn fallback.',
@@ -324,14 +330,14 @@ export class AiService {
       interviewerMessage:
         answeredTurns >= maxTurns
           ? 'Obrigado. Vamos encerrar por aqui e consolidar seu feedback final.'
-          : this.buildFollowUpQuestion(interviewType, answer, resumeContext),
+          : this.buildMinimalRedirectQuestion(interviewType, answer, resumeContext),
       shouldFinish: answeredTurns >= maxTurns,
       source: 'fallback',
       evaluation,
     };
   }
 
-  private buildOpeningQuestion(
+  private buildMinimalOpeningQuestion(
     profile: UserProfile,
     interviewType: SessionInterviewType,
     resumeContext?: ResumeContext | null,
@@ -344,7 +350,7 @@ export class AiService {
           ? `Para comecarmos, no seu curriculo aparece o projeto ${resumeProject}. Qual foi a decisao tecnica mais importante ali e por que voce seguiu por esse caminho?`
           : `Para comecarmos, me conte sobre um projeto em que voce tomou uma decisao tecnica relevante como ${profile.currentPosition}.`;
       case 'CULTURAL':
-        return 'Para comecarmos, que tipo de ambiente de trabalho faz voce render no seu melhor e por que?';
+        return 'Para comecarmos, me conte sobre um ambiente de trabalho em que voce conseguiu performar bem e por que.';
       case 'BEHAVIORAL':
       default:
         return resumeProject
@@ -353,7 +359,7 @@ export class AiService {
     }
   }
 
-  private buildFollowUpQuestion(
+  private buildMinimalRedirectQuestion(
     interviewType: SessionInterviewType,
     answer: string,
     resumeContext?: ResumeContext | null,
@@ -370,18 +376,16 @@ export class AiService {
       }
     }
 
-    const excerpt = this.buildExcerpt(answer);
-
     switch (interviewType) {
       case 'TECHNICAL':
         return resumeContext
-          ? `Voce citou ${excerpt}. Que trade-off tecnico essa decisao trouxe no contexto do seu historico com ${this.getResumeSkillHint(resumeContext)}?`
-          : `Voce citou ${excerpt}. Qual foi o principal trade-off tecnico dessa decisao?`;
+          ? `Certo. Continua nesse exemplo e me traga um recorte mais concreto, de preferencia ligado ao seu historico com ${this.getResumeSkillHint(resumeContext)}.`
+          : 'Certo. Continua nesse exemplo e me traga um recorte tecnico mais concreto do que aconteceu.';
       case 'CULTURAL':
-        return `Quando voce fala em ${excerpt}, como isso aparece na pratica no dia a dia do time?`;
+        return 'Entendi. Agora me traga um exemplo real que mostre isso na pratica.';
       case 'BEHAVIORAL':
       default:
-        return `Voce mencionou ${excerpt}. O que mudou de forma concreta depois da sua atuacao?`;
+        return 'Entendi. Agora me conta o que voce fez diretamente e o que mudou depois da sua atuacao.';
     }
   }
 
@@ -390,28 +394,27 @@ export class AiService {
     interviewType: SessionInterviewType,
   ): GeneratedTurnEvaluation {
     const trimmed = answer.trim();
-    const baseScore = this.isVagueAnswer(trimmed)
-      ? 2
-      : Math.min(Math.max(Math.floor(trimmed.length / 45), 4), 8);
+    const isVague = this.isVagueAnswer(trimmed);
+    const baseScore = isVague ? 2 : Math.min(Math.max(Math.floor(trimmed.length / 55), 4), 7);
 
     return {
       clarityScore: baseScore,
-      depthScore: this.isVagueAnswer(trimmed) ? 1 : Math.max(baseScore - 1, 4),
-      relevanceScore: this.isVagueAnswer(trimmed) ? 2 : Math.min(baseScore + 1, 9),
-      structureScore: this.isVagueAnswer(trimmed) ? 1 : Math.max(baseScore - 1, 4),
-      summary: this.isVagueAnswer(trimmed)
+      depthScore: isVague ? 1 : Math.max(baseScore - 1, 4),
+      relevanceScore: isVague ? 2 : Math.min(baseScore + 1, 8),
+      structureScore: isVague ? 1 : Math.max(baseScore - 1, 4),
+      summary: isVague
         ? 'A resposta foi vaga ou sem memoria suficiente para sustentar um follow-up valido.'
-        : trimmed.length > 180
-          ? 'Resposta com base suficiente para sustentar um follow-up mais especifico.'
-          : 'Resposta ainda curta; vale aprofundar contexto, acao e impacto.',
-      improvementTip: this.isVagueAnswer(trimmed)
+        : 'A resposta trouxe base suficiente para continuar a entrevista, mas ainda pode ganhar mais especificidade.',
+      improvementTip: isVague
         ? 'Se nao lembrar desse caso, troque para outro exemplo real que voce consiga detalhar.'
-        : this.getImprovementTip(interviewType),
-      mainGap: this.getMainGap(trimmed, interviewType),
-      suggestedNextIntent: this.getSuggestedIntent(trimmed),
-      decisionRationale: this.isVagueAnswer(trimmed)
+        : this.buildMinimalImprovementTip(interviewType),
+      mainGap: isVague
+        ? 'faltou um exemplo real para trabalhar'
+        : 'faltou mais especificidade na resposta',
+      suggestedNextIntent: isVague ? 'ask_example' : 'ask_context',
+      decisionRationale: isVague
         ? 'Fallback detected a vague answer and redirected to a new concrete example.'
-        : 'Fallback evaluation based on answer length and interview type.',
+        : 'Fallback used a minimal continuation because the structured interviewer output was unavailable.',
     };
   }
 
@@ -437,7 +440,7 @@ export class AiService {
         'Algumas respostas podem ganhar mais estrutura e precisao.',
       ],
       recommendations: [
-        this.getImprovementTip(interviewType),
+        this.buildMinimalImprovementTip(interviewType),
         'Traga exemplos com contexto claro, acao direta e resultado observavel.',
       ],
       detailedAnalysis:
@@ -465,7 +468,7 @@ export class AiService {
     };
   }
 
-  private getImprovementTip(interviewType: SessionInterviewType): string {
+  private buildMinimalImprovementTip(interviewType: SessionInterviewType): string {
     switch (interviewType) {
       case 'TECHNICAL':
         return 'Explique a decisao, os trade-offs e como voce validou a solucao.';
@@ -475,46 +478,6 @@ export class AiService {
       default:
         return 'Estruture a resposta em contexto, acao, resultado e aprendizado.';
     }
-  }
-
-  private getMainGap(answer: string, interviewType: SessionInterviewType): string {
-    if (this.isVagueAnswer(answer)) {
-      return 'faltou um exemplo real para trabalhar';
-    }
-
-    if (answer.length < 80) {
-      return 'faltou contexto concreto';
-    }
-
-    if (interviewType === 'TECHNICAL' && !/trade|arquitet|cache|fila|latenc|escala|performance/i.test(answer)) {
-      return 'faltou profundidade tecnica e trade-off';
-    }
-
-    if (interviewType === 'CULTURAL' && !/time|feedback|lider|colabor|cultura|ambiente/i.test(answer)) {
-      return 'faltou exemplo pratico de comportamento no ambiente';
-    }
-
-    if (!/resultado|impact|melhor|aument|reduz|aprend/i.test(answer)) {
-      return 'faltou impacto concreto';
-    }
-
-    return 'faltou mais especificidade';
-  }
-
-  private getSuggestedIntent(answer: string): string {
-    if (this.isVagueAnswer(answer)) {
-      return 'ask_example';
-    }
-
-    if (answer.length < 80) {
-      return 'ask_context';
-    }
-
-    if (!/resultado|impact|m[eé]trica|numero|reduz|aument/i.test(answer)) {
-      return 'ask_result';
-    }
-
-    return 'increase_difficulty';
   }
 
   private getInterviewTypeLabel(interviewType: SessionInterviewType): string {
@@ -554,26 +517,17 @@ export class AiService {
 
     return [
       'nao lembro',
-      'não lembro',
+      'nÃ£o lembro',
       'nao me lembro',
-      'não me lembro',
+      'nÃ£o me lembro',
       'nao sei',
-      'não sei',
+      'nÃ£o sei',
       'sem lembrar',
       'nao recordo',
-      'não recordo',
+      'nÃ£o recordo',
       'nao tenho exemplo',
-      'não tenho exemplo',
+      'nÃ£o tenho exemplo',
     ].some((token) => normalized.includes(token));
-  }
-
-  private buildExcerpt(answer: string): string {
-    const trimmed = answer.replace(/\s+/g, ' ').trim();
-    if (!trimmed) {
-      return 'esse ponto';
-    }
-
-    return `"${trimmed.slice(0, 90)}${trimmed.length > 90 ? '...' : ''}"`;
   }
 
   private resolveScore(score: number | undefined, fallback: number): number {

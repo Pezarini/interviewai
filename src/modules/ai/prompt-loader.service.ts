@@ -12,7 +12,7 @@ export class PromptLoaderService {
     specific: string;
   } {
     return {
-      base: this.readPrompt('base.md'),
+      base: [this.readPrompt('base.md'), this.readPrompt('guardrails.md')].join('\n\n'),
       specific: this.readPrompt(this.getTypeFile(type)),
     };
   }
