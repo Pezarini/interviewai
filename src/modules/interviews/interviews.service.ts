@@ -6,12 +6,12 @@ import {
 import { randomUUID } from 'crypto';
 import { Prisma, UserProfile } from '@prisma/client';
 import {
-  AiService,
   GeneratedFeedback,
   GeneratedTurnEvaluation,
   InterviewPromptTurn,
   SessionInterviewType,
-} from '../ai/ai.service';
+} from '../ai/ai.types';
+import { AiService } from '../ai/ai.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ResumeService } from '../resume/resume.service';
 

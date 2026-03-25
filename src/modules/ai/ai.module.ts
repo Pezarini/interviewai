@@ -4,6 +4,7 @@ import { AiService } from './ai.service';
 import { PromptLoaderService } from './prompt-loader.service';
 import { InterviewPromptService } from './interview-prompt.service';
 import { InterviewLlmService } from './interview-llm.service';
+import { InterviewFallbackService } from './interview-fallback.service';
 
 @Module({
   imports: [ConfigModule],
@@ -11,6 +12,7 @@ import { InterviewLlmService } from './interview-llm.service';
     PromptLoaderService,
     InterviewPromptService,
     InterviewLlmService,
+    InterviewFallbackService,
     AiService,
   ],
   exports: [AiService],

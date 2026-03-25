@@ -6,7 +6,8 @@ import {
 import { Prisma, UserProfile } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import { PDFParse } from 'pdf-parse';
-import { AiService, GeneratedResumeProfile } from '../ai/ai.service';
+import { AiService } from '../ai/ai.service';
+import { GeneratedResumeProfile } from '../ai/ai.types';
 import { PrismaService } from '../../prisma/prisma.service';
 
 @Injectable()

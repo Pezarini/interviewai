@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { SessionInterviewType } from './ai.service';
+import { SessionInterviewType } from './ai.types';
 
 @Injectable()
 export class PromptLoaderService {

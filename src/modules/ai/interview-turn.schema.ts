@@ -1,3 +1,5 @@
+import { isValidInterviewIntent } from './interview-intents';
+
 export interface StructuredInterviewTurnResponse {
   interviewer_message?: string;
   internal_assessment?: {
@@ -44,7 +46,7 @@ export function parseStructuredInterviewTurnResponse(
       internal_assessment: {
         answer_quality: normalizeAnswerQuality(parsed.internal_assessment?.answer_quality),
         main_gap: asString(parsed.internal_assessment?.main_gap),
-        next_intent: asString(parsed.internal_assessment?.next_intent),
+        next_intent: normalizeIntent(parsed.internal_assessment?.next_intent),
         decision_rationale: asString(parsed.internal_assessment?.decision_rationale),
       },
       turn_evaluation: {
@@ -102,5 +104,9 @@ function asString(value: unknown): string {
 
 function asNumber(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : 0;
+}
+
+function normalizeIntent(value: unknown): string {
+  return isValidInterviewIntent(value) ? value : '';
 }
 

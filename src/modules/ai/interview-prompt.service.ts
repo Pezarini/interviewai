@@ -1,6 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { UserProfile } from '@prisma/client';
-import { InterviewPromptTurn, ResumeContext, SessionInterviewType } from './ai.service';
+import {
+  InterviewPromptTurn,
+  ResumeContext,
+  SessionInterviewType,
+} from './ai.types';
 import { PromptLoaderService } from './prompt-loader.service';
 
 interface BuildTurnPromptInput {
