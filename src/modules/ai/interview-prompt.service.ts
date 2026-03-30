@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+﻿import { Injectable } from '@nestjs/common';
 import { UserProfile } from '@prisma/client';
 import {
   InterviewPromptTurn,
@@ -54,6 +54,16 @@ export class InterviewPromptService {
         '',
         'Conversation summary:',
         this.buildTurnsSummary(input.turns),
+        '',
+        'Recent interviewer questions:',
+        this.buildRecentQuestionSummary(input.turns),
+        '',
+        'Interview progression guidance:',
+        'Look at the recent conversation and infer which axis is currently being explored.',
+        'If the last one or two follow-ups are still probing the same missing detail or the same technical angle, treat that axis as exhausted and move to another relevant angle.',
+        'Do not keep asking for metrics, validation, impact, or more detail repeatedly with slightly different wording.',
+        'Choose the next question as a realistic professional interviewer would: deepen once or twice, then move the interview forward.',
+        'Use the next_intent to reflect that progression naturally. When a topic is exhausted, prefer switch_topic or another genuinely different angle.',
         '',
         'Task:',
         input.turns.length === 0
@@ -113,6 +123,22 @@ export class InterviewPromptService {
         this.buildTurnsSummary(input.turns),
         '',
         'Generate the final interview feedback in valid JSON only.',
+        'Your feedback must be specific, evidence-based and directly useful for practice.',
+        'Do not give generic feedback like "faltou clareza" unless you explain exactly what was missing.',
+        'Use the interview type to decide what matters most:',
+        '- TECHNICAL: decision quality, trade-offs, depth, metrics, constraints, failure modes, engineering judgment.',
+        '- BEHAVIORAL: ownership, actions taken, conflict handling, prioritization, measurable outcome, learning.',
+        '- CULTURAL: behavior in practice, feedback response, self-awareness, collaboration style, alignment under disagreement.',
+        'The strengths must mention concrete signals observed in the transcript, not vague praise.',
+        'The weaknesses must explain what was missing or weak in the candidate answers, not abstract labels only.',
+        'The recommendations must be actionable and phrased as the next thing the candidate should practice.',
+        'The detailedAnalysis must read like a concise senior interviewer summary and include:',
+        '- what the candidate did well',
+        '- what limited the performance',
+        '- what this suggests about the candidate level today',
+        '- what to focus on in the next training session',
+        'Avoid repeating the same idea across strengths, weaknesses and recommendations.',
+        'Prefer fewer, sharper points over broad generic coverage.',
         'Return JSON with this exact shape:',
         '{',
         '  "overallScore": 0,',
@@ -147,5 +173,20 @@ export class InterviewPromptService {
       `Summary: ${resumeContext.summary}`,
       `Structured profile: ${JSON.stringify(resumeContext.structuredData)}`,
     ].join('\n');
+  }
+
+  private buildRecentQuestionSummary(turns: InterviewPromptTurn[]): string {
+    const recentQuestions = turns
+      .slice(-3)
+      .map((turn) => turn.question?.trim())
+      .filter((question) => typeof question === 'string' && question.length > 0);
+
+    if (recentQuestions.length === 0) {
+      return 'No previous interviewer questions yet.';
+    }
+
+    return recentQuestions
+      .map((question, index) => `Recent Q${index + 1}: ${question}`)
+      .join('\n');
   }
 }

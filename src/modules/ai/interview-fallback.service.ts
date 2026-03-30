@@ -65,27 +65,18 @@ export class InterviewFallbackService {
     resumeContext?: ResumeContext | null,
   ): GeneratedFeedback {
     const answeredTurns = turns.filter((turn) => turn.answer && turn.answer.trim().length > 0);
-    const scoreBase = Math.min(58 + answeredTurns.length * 7, 90);
-    const typeLabel = this.getInterviewTypeLabel(interviewType);
+    const scoreBase = Math.min(52 + answeredTurns.length * 6, 78);
+    const interviewLabel = this.getInterviewTypeLabel(interviewType).toLowerCase();
     const resumeNote = resumeContext
-      ? ' O curriculo ajudou a personalizar o contexto da conversa.'
+      ? ' O curriculo foi considerado no contexto, mas a analise final ficou limitada.'
       : '';
 
     return {
       overallScore: scoreBase,
-      strengths: [
-        `Boa aderencia ao formato da entrevista ${typeLabel.toLowerCase()}.`,
-        `Conseguiu sustentar a conversa no contexto de ${profile.currentPosition}.`,
-      ],
-      weaknesses: [
-        'Ainda pode aprofundar exemplos concretos e evidencias de impacto.',
-        'Algumas respostas podem ganhar mais estrutura e precisao.',
-      ],
-      recommendations: [
-        this.buildMinimalImprovementTip(interviewType),
-        'Traga exemplos com contexto claro, acao direta e resultado observavel.',
-      ],
-      detailedAnalysis: `A entrevista mostrou repertorio suficiente para seguir evoluindo, mas ainda ha espaco para respostas mais especificas, com mais clareza, profundidade e evidencias concretas.${resumeNote}`,
+      strengths: ['Base suficiente para uma leitura inicial da entrevista.'],
+      weaknesses: ['Nao foi possivel gerar uma analise completa e especifica desta sessao.'],
+      recommendations: ['Refaca a entrevista para receber um feedback mais detalhado e acionavel.'],
+      detailedAnalysis: `Esta devolutiva foi gerada em modo de contingencia. A entrevista ${interviewLabel} teve material suficiente para uma leitura inicial, mas a analise rica por IA nao ficou disponivel nesta execucao. Use este resultado apenas como referencia parcial e refaca a sessao para obter diagnostico mais preciso.${resumeNote}`,
     };
   }
 

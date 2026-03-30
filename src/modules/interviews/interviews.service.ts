@@ -15,7 +15,7 @@ import { AiService } from '../ai/ai.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ResumeService } from '../resume/resume.service';
 
-const MAX_TURNS = 2;
+const MAX_TURNS = 5;
 
 type SessionStatus = 'IN_PROGRESS' | 'COMPLETED';
 type SessionMode = 'TEXT';
