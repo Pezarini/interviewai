@@ -58,12 +58,22 @@ export class InterviewPromptService {
         'Recent interviewer questions:',
         this.buildRecentQuestionSummary(input.turns),
         '',
+        'Interview conversation state:',
+        this.buildConversationState(input.turns),
+        '',
+        'Recent interviewer intent memory:',
+        this.buildRecentIntentMemory(input.turns),
+        '',
         'Interview progression guidance:',
         'Look at the recent conversation and infer which axis is currently being explored.',
         'If the last one or two follow-ups are still probing the same missing detail or the same technical angle, treat that axis as exhausted and move to another relevant angle.',
         'Do not keep asking for metrics, validation, impact, or more detail repeatedly with slightly different wording.',
         'Choose the next question as a realistic professional interviewer would: deepen once or twice, then move the interview forward.',
         'Use the next_intent to reflect that progression naturally. When a topic is exhausted, prefer switch_topic or another genuinely different angle.',
+        'Keep the same case or example when it still has depth, but switch the axis when that axis is already covered.',
+        'Do not ask the candidate to restate the whole project or repeat the technology list if that context is already present.',
+        'A strong interviewer keeps continuity on the same case while changing the lens: trade-off, failure mode, scale, debugging, ownership, or outcome.',
+        this.buildRepeatedAxisInstruction(input.turns),
         '',
         'Task:',
         input.turns.length === 0
@@ -105,15 +115,16 @@ export class InterviewPromptService {
     const { base, specific } = this.promptLoader.loadInterviewInstructions(
       input.interviewType,
     );
+    const rubric = this.promptLoader.loadFeedbackRubric();
 
     return {
-      systemPrompt: `${base}\n\n${specific}`,
+      systemPrompt: `${base}\n\n${specific}\n\n${rubric}`,
       userPrompt: [
         `Interview type: ${input.interviewType}`,
         `Interview language: ${input.profile.interviewLanguage}`,
         `Candidate professional area: ${input.profile.professionalArea}`,
         `Candidate current role: ${input.profile.currentPosition}`,
-        `Candidate seniority: ${input.profile.seniority}`,
+        `Target seniority: ${input.profile.seniority}`,
         `Candidate objective: ${input.profile.objective}`,
         '',
         'Resume context:',
@@ -123,6 +134,7 @@ export class InterviewPromptService {
         this.buildTurnsSummary(input.turns),
         '',
         'Generate the final interview feedback in valid JSON only.',
+        'Use the scoring rubric in the system prompt to assign overallScore. The score must be anchored to the TARGET seniority, not absolute.',
         'Your feedback must be specific, evidence-based and directly useful for practice.',
         'Do not give generic feedback like "faltou clareza" unless you explain exactly what was missing.',
         'Use the interview type to decide what matters most:',
@@ -188,5 +200,136 @@ export class InterviewPromptService {
     return recentQuestions
       .map((question, index) => `Recent Q${index + 1}: ${question}`)
       .join('\n');
+  }
+
+  private buildRecentIntentMemory(turns: InterviewPromptTurn[]): string {
+    const recentIntents = turns
+      .map((turn) => turn.suggestedNextIntent?.trim())
+      .filter((intent): intent is string => Boolean(intent))
+      .slice(-2);
+
+    if (recentIntents.length === 0) {
+      return 'No previous interviewer intents recorded yet.';
+    }
+
+    return recentIntents
+      .map((intent, index) => {
+        const axis = this.mapIntentToAxis(intent);
+        return `Recent intent ${index + 1}: ${intent} (axis: ${axis})`;
+      })
+      .join('\n');
+  }
+
+  private buildConversationState(turns: InterviewPromptTurn[]): string {
+    const recentIntents = turns
+      .map((turn) => turn.suggestedNextIntent?.trim())
+      .filter((intent): intent is string => Boolean(intent));
+    const coveredAxes = [...new Set(recentIntents.map((intent) => this.mapIntentToAxis(intent)))]
+      .filter((axis) => axis !== 'unknown')
+      .slice(-6);
+    const currentAxis = coveredAxes[coveredAxes.length - 1] || 'unknown';
+    const currentCase = this.inferCurrentCase(turns);
+    const repeatedAxisRecently = this.hasRepeatedRecentAxis(recentIntents);
+
+    return [
+      `Current case: ${currentCase}`,
+      `Current axis: ${currentAxis}`,
+      `Covered axes: ${coveredAxes.join(', ') || 'none yet'}`,
+      `Repeated axis recently: ${repeatedAxisRecently ? 'true' : 'false'}`,
+    ].join('\n');
+  }
+
+  private buildRepeatedAxisInstruction(turns: InterviewPromptTurn[]): string {
+    const recentIntents = turns
+      .map((turn) => turn.suggestedNextIntent?.trim())
+      .filter((intent): intent is string => Boolean(intent))
+      .slice(-2);
+
+    if (recentIntents.length < 2) {
+      return 'Use the recent history normally and only switch if the topic already feels exhausted.';
+    }
+
+    const recentAxes = recentIntents.map((intent) => this.mapIntentToAxis(intent));
+    const [firstAxis, secondAxis] = recentAxes;
+
+    if (firstAxis !== 'unknown' && firstAxis === secondAxis) {
+      return `The last two interviewer moves stayed on the same axis (${firstAxis}). Stay on the same case if it is still useful, but do not ask another follow-up on that same axis. Switch to a different relevant angle now.`;
+    }
+
+    return 'The last two interviewer moves were already varied enough. Continue naturally without forcing a topic switch.';
+  }
+
+  private inferCurrentCase(turns: InterviewPromptTurn[]): string {
+    const latestAnsweredTurn = [...turns]
+      .reverse()
+      .find((turn) => typeof turn.answer === 'string' && turn.answer.trim().length > 20);
+
+    if (!latestAnsweredTurn?.answer) {
+      return 'same example from the current conversation';
+    }
+
+    const normalized = latestAnsweredTurn.answer
+      .replace(/\s+/g, ' ')
+      .trim();
+    const firstSentence = normalized.split(/[.!?]/)[0]?.trim() || normalized;
+    const compact = firstSentence.length > 140
+      ? `${firstSentence.slice(0, 140).trim()}...`
+      : firstSentence;
+
+    return compact || 'same example from the current conversation';
+  }
+
+  private hasRepeatedRecentAxis(recentIntents: string[]): boolean {
+    if (recentIntents.length < 2) {
+      return false;
+    }
+
+    const recentAxes = recentIntents
+      .slice(-2)
+      .map((intent) => this.mapIntentToAxis(intent));
+
+    return recentAxes[0] !== 'unknown' && recentAxes[0] === recentAxes[1];
+  }
+
+  private mapIntentToAxis(intent: string): string {
+    switch (intent) {
+      case 'ask_context':
+      case 'ask_example':
+        return 'context';
+      case 'ask_result':
+        return 'result';
+      case 'ask_metric':
+        return 'validation';
+      case 'probe_tradeoff':
+      case 'probe_operational_cost':
+        return 'tradeoff';
+      case 'probe_alternative':
+        return 'alternative';
+      case 'probe_scale_limit':
+      case 'increase_difficulty':
+        return 'scale';
+      case 'probe_failure_mode':
+        return 'failure_mode';
+      case 'probe_decision_criteria':
+        return 'decision';
+      case 'probe_debugging_process':
+        return 'debugging';
+      case 'probe_ownership':
+        return 'ownership';
+      case 'probe_conflict':
+        return 'conflict';
+      case 'probe_prioritization':
+        return 'prioritization';
+      case 'probe_feedback_response':
+        return 'feedback';
+      case 'probe_work_style':
+        return 'work_style';
+      case 'probe_alignment':
+        return 'alignment';
+      case 'probe_disagreement':
+        return 'disagreement';
+      default:
+        return 'unknown';
+    }
   }
 }

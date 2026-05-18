@@ -17,6 +17,10 @@ export class PromptLoaderService {
     };
   }
 
+  loadFeedbackRubric(): string {
+    return this.readPrompt('feedback-rubric.md');
+  }
+
   private getTypeFile(type: SessionInterviewType): string {
     switch (type) {
       case 'TECHNICAL':

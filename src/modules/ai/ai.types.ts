@@ -4,6 +4,12 @@ export interface InterviewPromptTurn {
   order: number;
   question: string;
   answer: string | null;
+  suggestedNextIntent?: string | null;
+  mainGap?: string | null;
+  clarityScore?: number | null;
+  depthScore?: number | null;
+  relevanceScore?: number | null;
+  structureScore?: number | null;
 }
 
 export interface ResumeContext {

@@ -15,7 +15,7 @@ import { AiService } from '../ai/ai.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ResumeService } from '../resume/resume.service';
 
-const MAX_TURNS = 5;
+const MAX_TURNS = 3;
 
 type SessionStatus = 'IN_PROGRESS' | 'COMPLETED';
 type SessionMode = 'TEXT';
@@ -534,11 +534,29 @@ export class InterviewsService {
     };
   }
 
-  private toPromptTurns(turns: Array<{ order: number; question: string; answer: string | null }>): InterviewPromptTurn[] {
+  private toPromptTurns(
+    turns: Array<{
+      order: number;
+      question: string;
+      answer: string | null;
+      suggestedNextIntent?: string | null;
+      mainGap?: string | null;
+      scoreClarity?: number | null;
+      scoreDepth?: number | null;
+      scoreRelevance?: number | null;
+      scoreStructure?: number | null;
+    }>,
+  ): InterviewPromptTurn[] {
     return turns.map((turn) => ({
       order: turn.order,
       question: turn.question,
       answer: turn.answer,
+      suggestedNextIntent: turn.suggestedNextIntent ?? null,
+      mainGap: turn.mainGap ?? null,
+      clarityScore: turn.scoreClarity ?? null,
+      depthScore: turn.scoreDepth ?? null,
+      relevanceScore: turn.scoreRelevance ?? null,
+      structureScore: turn.scoreStructure ?? null,
     }));
   }
 

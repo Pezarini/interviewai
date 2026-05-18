@@ -1,6 +1,7 @@
 import {
   GeneratedInterviewTurn,
   GeneratedTurnEvaluation,
+  InterviewPromptTurn,
 } from './ai.types';
 import { StructuredInterviewTurnResponse } from './interview-turn.schema';
 import { isValidInterviewIntent } from './interview-intents';
@@ -59,6 +60,49 @@ function normalizeTurnEvaluation(
 
 export function clampHundredScore(score: number): number {
   return Math.min(Math.max(Math.round(score), 0), 100);
+}
+
+/**
+ * Aggregates per-turn scores (clarity/depth/relevance/structure, each 0-10)
+ * into a single 0-100 score across all answered turns that have any score data.
+ * Returns null when no turn has usable score data.
+ *
+ * Weights: depth and relevance count 1.5x — they measure what actually matters
+ * in a technical interview. Clarity and structure are more sensitive to writing
+ * style and weigh 1x.
+ */
+export function aggregateTurnScores(turns: InterviewPromptTurn[]): number | null {
+  const scored = turns
+    .filter((turn) => typeof turn.answer === 'string' && turn.answer.trim().length > 0)
+    .map((turn) => computeWeightedTurnScore(turn))
+    .filter((score): score is number => score !== null);
+
+  if (scored.length === 0) {
+    return null;
+  }
+
+  const mean = scored.reduce((acc, value) => acc + value, 0) / scored.length;
+  return clampHundredScore(mean * 10);
+}
+
+function computeWeightedTurnScore(turn: InterviewPromptTurn): number | null {
+  const clarity = toFiniteScore(turn.clarityScore);
+  const depth = toFiniteScore(turn.depthScore);
+  const relevance = toFiniteScore(turn.relevanceScore);
+  const structure = toFiniteScore(turn.structureScore);
+
+  if (clarity === null && depth === null && relevance === null && structure === null) {
+    return null;
+  }
+
+  return ((clarity ?? 0) + (depth ?? 0) * 1.5 + (relevance ?? 0) * 1.5 + (structure ?? 0)) / 5;
+}
+
+function toFiniteScore(value: number | null | undefined): number | null {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    return null;
+  }
+  return Math.min(Math.max(value, 0), 10);
 }
 
 function resolveScore(score: number | undefined, fallback: number): number {
