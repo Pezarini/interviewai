@@ -1,13 +1,12 @@
-import { isValidInterviewIntent } from './interview-intents';
-
+/**
+ * Structured LLM response for an interview turn.
+ *
+ * The LLM no longer drives interview flow: any `next_intent` / `should_finish`
+ * fields are tolerated for backward compatibility but ignored — the backend
+ * owns topic switching and finishing.
+ */
 export interface StructuredInterviewTurnResponse {
   interviewer_message?: string;
-  internal_assessment?: {
-    answer_quality?: 'not_applicable' | 'weak' | 'medium' | 'strong' | string;
-    main_gap?: string;
-    next_intent?: string;
-    decision_rationale?: string;
-  };
   turn_evaluation?: {
     clarity_score?: number;
     depth_score?: number;
@@ -16,7 +15,6 @@ export interface StructuredInterviewTurnResponse {
     summary?: string;
     improvement_tip?: string;
   };
-  should_finish?: boolean;
 }
 
 export interface StructuredInterviewFeedbackResponse {
@@ -42,13 +40,6 @@ export function parseStructuredInterviewTurnResponse(
 
     return {
       interviewer_message: parsed.interviewer_message,
-      should_finish: typeof parsed.should_finish === 'boolean' ? parsed.should_finish : false,
-      internal_assessment: {
-        answer_quality: normalizeAnswerQuality(parsed.internal_assessment?.answer_quality),
-        main_gap: asString(parsed.internal_assessment?.main_gap),
-        next_intent: normalizeIntent(parsed.internal_assessment?.next_intent),
-        decision_rationale: asString(parsed.internal_assessment?.decision_rationale),
-      },
       turn_evaluation: {
         clarity_score: asNumber(parsed.turn_evaluation?.clarity_score),
         depth_score: asNumber(parsed.turn_evaluation?.depth_score),
@@ -88,16 +79,6 @@ export function parseStructuredInterviewFeedbackResponse(
   }
 }
 
-function normalizeAnswerQuality(
-  value: unknown,
-): 'not_applicable' | 'weak' | 'medium' | 'strong' {
-  if (value === 'weak' || value === 'medium' || value === 'strong') {
-    return value;
-  }
-
-  return 'not_applicable';
-}
-
 function asString(value: unknown): string {
   return typeof value === 'string' ? value : '';
 }
@@ -105,8 +86,3 @@ function asString(value: unknown): string {
 function asNumber(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : 0;
 }
-
-function normalizeIntent(value: unknown): string {
-  return isValidInterviewIntent(value) ? value : '';
-}
-

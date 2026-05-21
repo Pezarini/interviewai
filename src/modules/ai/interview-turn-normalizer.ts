@@ -4,7 +4,6 @@ import {
   InterviewPromptTurn,
 } from './ai.types';
 import { StructuredInterviewTurnResponse } from './interview-turn.schema';
-import { isValidInterviewIntent } from './interview-intents';
 
 interface NormalizeInterviewTurnInput {
   parsed: StructuredInterviewTurnResponse;
@@ -19,7 +18,6 @@ export function normalizeInterviewTurnResponse(
   return {
     interviewerMessage:
       parsed.interviewer_message?.trim() || fallback.interviewerMessage,
-    shouldFinish: parsed.should_finish ?? false,
     source: 'llm',
     evaluation: normalizeTurnEvaluation(parsed, fallback.evaluation),
   };
@@ -29,8 +27,6 @@ function normalizeTurnEvaluation(
   parsed: StructuredInterviewTurnResponse,
   fallback: GeneratedTurnEvaluation,
 ): GeneratedTurnEvaluation {
-  const nextIntent = parsed.internal_assessment?.next_intent;
-
   return {
     clarityScore: resolveScore(
       parsed.turn_evaluation?.clarity_score,
@@ -45,16 +41,14 @@ function normalizeTurnEvaluation(
       parsed.turn_evaluation?.structure_score,
       fallback.structureScore,
     ),
-    summary:
-      parsed.turn_evaluation?.summary || fallback.summary,
+    summary: parsed.turn_evaluation?.summary || fallback.summary,
     improvementTip:
       parsed.turn_evaluation?.improvement_tip || fallback.improvementTip,
-    mainGap:
-      parsed.internal_assessment?.main_gap || fallback.mainGap,
-    suggestedNextIntent:
-      isValidInterviewIntent(nextIntent) ? nextIntent : fallback.suggestedNextIntent,
-    decisionRationale:
-      parsed.internal_assessment?.decision_rationale || fallback.decisionRationale,
+    // Flow-control fields are no longer produced by the LLM — the backend owns
+    // topic switching. Kept on the type/columns but always neutral.
+    mainGap: fallback.mainGap,
+    suggestedNextIntent: '',
+    decisionRationale: '',
   };
 }
 

@@ -1,0 +1,61 @@
+{
+  "slug": "mobile",
+  "label": "Mobile",
+  "version": "1",
+  "themes": [
+    {
+      "slug": "fundamentos-mobile",
+      "label": "Fundamentos Mobile",
+      "isCore": true,
+      "order": 1,
+      "maxQuestions": 2,
+      "seniorityFloor": "junior",
+      "guidance": "Uma boa resposta demonstra ciclo de vida da aplicacao, componentes de UI e o modelo da plataforma mobile escolhida."
+    },
+    {
+      "slug": "ui-navegacao",
+      "label": "UI e Navegacao",
+      "isCore": true,
+      "order": 2,
+      "maxQuestions": 2,
+      "seniorityFloor": "junior",
+      "guidance": "Uma boa resposta demonstra navegacao entre telas, layout responsivo, gestos e consistencia de experiencia."
+    },
+    {
+      "slug": "estado-dados",
+      "label": "Estado e Dados",
+      "isCore": true,
+      "order": 3,
+      "maxQuestions": 2,
+      "seniorityFloor": "junior",
+      "guidance": "Uma boa resposta demonstra gerencia de estado, cache local, sincronizacao com API e modo offline."
+    },
+    {
+      "slug": "performance-memoria",
+      "label": "Performance e Memoria",
+      "isCore": false,
+      "order": 4,
+      "maxQuestions": 2,
+      "seniorityFloor": "pleno",
+      "guidance": "Uma boa resposta demonstra listas longas, uso de memoria, renderizacao eficiente e medicao real de performance."
+    },
+    {
+      "slug": "integracoes-nativas",
+      "label": "Integracoes Nativas",
+      "isCore": false,
+      "order": 5,
+      "maxQuestions": 2,
+      "seniorityFloor": "pleno",
+      "guidance": "Uma boa resposta demonstra acesso a recursos nativos, permissoes, push notifications e bridges nativas."
+    },
+    {
+      "slug": "publicacao",
+      "label": "Publicacao e Ciclo de Release",
+      "isCore": false,
+      "order": 6,
+      "maxQuestions": 2,
+      "seniorityFloor": "senior",
+      "guidance": "Uma boa resposta demonstra build, versionamento, processo de loja, distribuicao e atualizacoes."
+    }
+  ]
+}

@@ -5,6 +5,7 @@ import {
   GeneratedInterviewTurn,
   GeneratedResumeProfile,
   GeneratedTurnEvaluation,
+  InterviewDirective,
   InterviewPromptTurn,
   ResumeContext,
   SessionInterviewType,
@@ -12,47 +13,18 @@ import {
 
 @Injectable()
 export class InterviewFallbackService {
+  /**
+   * Fallback used when the LLM is unavailable. It still obeys the backend
+   * directive (topic, opening/closing) — it only loses natural phrasing.
+   */
   buildFallbackInterviewTurn(
     profile: UserProfile,
-    interviewType: SessionInterviewType,
-    turns: InterviewPromptTurn[],
-    maxTurns: number,
-    resumeContext?: ResumeContext | null,
+    directive: InterviewDirective,
   ): GeneratedInterviewTurn {
-    if (turns.length === 0) {
-      return {
-        interviewerMessage: this.buildMinimalOpeningQuestion(
-          profile,
-          interviewType,
-          resumeContext,
-        ),
-        shouldFinish: false,
-        source: 'fallback',
-        evaluation: {
-          clarityScore: 0,
-          depthScore: 0,
-          relevanceScore: 0,
-          structureScore: 0,
-          summary: 'Entrevista iniciada.',
-          improvementTip: this.buildMinimalImprovementTip(interviewType),
-          mainGap: 'not_applicable',
-          suggestedNextIntent: 'ask_context',
-          decisionRationale: 'Opening turn fallback.',
-        },
-      };
-    }
-
-    const lastAnsweredTurn = [...turns].reverse().find((turn) => turn.answer?.trim());
-    const answer = lastAnsweredTurn?.answer?.trim() || '';
-    const evaluation = this.buildMinimalFallbackEvaluation(answer, interviewType);
-    const answeredTurns = turns.filter((turn) => turn.answer?.trim()).length;
+    const evaluation = this.buildMinimalFallbackEvaluation(directive);
 
     return {
-      interviewerMessage:
-        answeredTurns >= maxTurns
-          ? 'Obrigado. Vamos encerrar por aqui e consolidar seu feedback final.'
-          : this.buildMinimalRedirectQuestion(interviewType, answer, resumeContext),
-      shouldFinish: answeredTurns >= maxTurns,
+      interviewerMessage: this.buildFallbackMessage(profile, directive),
       source: 'fallback',
       evaluation,
     };
@@ -64,7 +36,9 @@ export class InterviewFallbackService {
     turns: InterviewPromptTurn[],
     resumeContext?: ResumeContext | null,
   ): GeneratedFeedback {
-    const answeredTurns = turns.filter((turn) => turn.answer && turn.answer.trim().length > 0);
+    const answeredTurns = turns.filter(
+      (turn) => turn.answer && turn.answer.trim().length > 0,
+    );
     const scoreBase = Math.min(52 + answeredTurns.length * 6, 78);
     const interviewLabel = this.getInterviewTypeLabel(interviewType).toLowerCase();
     const resumeNote = resumeContext
@@ -112,78 +86,63 @@ export class InterviewFallbackService {
 
     return [
       'nao lembro',
-      'nÃƒÂ£o lembro',
       'nao me lembro',
-      'nÃƒÂ£o me lembro',
       'nao sei',
-      'nÃƒÂ£o sei',
       'sem lembrar',
       'nao recordo',
-      'nÃƒÂ£o recordo',
       'nao tenho exemplo',
-      'nÃƒÂ£o tenho exemplo',
     ].some((token) => normalized.includes(token));
   }
 
-  private buildMinimalOpeningQuestion(
+  private buildFallbackMessage(
     profile: UserProfile,
-    interviewType: SessionInterviewType,
-    resumeContext?: ResumeContext | null,
+    directive: InterviewDirective,
   ): string {
-    const resumeProject = this.getFirstResumeProject(resumeContext);
+    const topic = directive.topicLabel || 'o tema atual';
 
-    switch (interviewType) {
-      case 'TECHNICAL':
-        return resumeProject
-          ? `Para comecarmos, no seu curriculo aparece o projeto ${resumeProject}. Qual foi a decisao tecnica mais importante ali e por que voce seguiu por esse caminho?`
-          : `Para comecarmos, me conte sobre um projeto em que voce tomou uma decisao tecnica relevante como ${profile.currentPosition}.`;
-      case 'CULTURAL':
-        return 'Para comecarmos, me conte sobre um ambiente de trabalho em que voce conseguiu performar bem e por que.';
-      case 'BEHAVIORAL':
-      default:
-        return resumeProject
-          ? `Para comecarmos, pensando no projeto ${resumeProject}, me conte uma situacao em que sua atuacao teve impacto direto.`
-          : `Para comecarmos, me conte sobre uma situacao marcante da sua atuacao como ${profile.currentPosition} em que voce teve impacto direto.`;
-    }
-  }
-
-  private buildMinimalRedirectQuestion(
-    interviewType: SessionInterviewType,
-    answer: string,
-    resumeContext?: ResumeContext | null,
-  ): string {
-    if (this.isVagueAnswer(answer)) {
-      switch (interviewType) {
-        case 'TECHNICAL':
-          return 'Tudo bem. Entao me traga outro exemplo de decisao tecnica que voce lembra melhor, de preferencia ligado ao seu curriculo ou a um projeto recente.';
-        case 'CULTURAL':
-          return 'Sem problema. Entao pense em uma situacao real em que a forma de trabalhar do time te ajudou ou te atrapalhou.';
-        case 'BEHAVIORAL':
-        default:
-          return 'Tudo bem. Entao pega outro caso que voce lembra melhor e me conta o contexto, o que estava acontecendo e qual foi sua atuacao direta.';
-      }
+    if (directive.isClosing) {
+      return 'Obrigado pelas respostas. Vamos encerrar a entrevista por aqui e consolidar o seu feedback.';
     }
 
-    switch (interviewType) {
-      case 'TECHNICAL':
-        return resumeContext
-          ? `Certo. Continua nesse exemplo e me traga um recorte mais concreto, de preferencia ligado ao seu historico com ${this.getResumeSkillHint(resumeContext)}.`
-          : 'Certo. Continua nesse exemplo e me traga um recorte tecnico mais concreto do que aconteceu.';
-      case 'CULTURAL':
-        return 'Entendi. Agora me traga um exemplo real que mostre isso na pratica.';
-      case 'BEHAVIORAL':
-      default:
-        return 'Entendi. Agora me conta o que voce fez diretamente e o que mudou depois da sua atuacao.';
+    if (directive.isOpeningInterview) {
+      return `Vamos comecar. Para abrir, me conte sobre a sua experiencia pratica com ${topic}.`;
     }
+
+    if (directive.isOpeningTopic) {
+      return `Agora vamos falar sobre ${topic}. Me conte como voce costuma lidar com isso no seu dia a dia.`;
+    }
+
+    if (directive.previousAnswer && this.isVagueAnswer(directive.previousAnswer)) {
+      return `Sem problema. Ainda sobre ${topic}, pega um caso concreto que voce lembre bem e me conta o que foi feito.`;
+    }
+
+    return `Ainda sobre ${topic}, pode aprofundar com um exemplo concreto e o resultado que voce observou?`;
   }
 
   private buildMinimalFallbackEvaluation(
-    answer: string,
-    interviewType: SessionInterviewType,
+    directive: InterviewDirective,
   ): GeneratedTurnEvaluation {
-    const trimmed = answer.trim();
-    const isVague = this.isVagueAnswer(trimmed);
-    const baseScore = isVague ? 2 : Math.min(Math.max(Math.floor(trimmed.length / 55), 4), 7);
+    const answer = directive.previousAnswer?.trim() || '';
+
+    if (!answer) {
+      return {
+        clarityScore: 0,
+        depthScore: 0,
+        relevanceScore: 0,
+        structureScore: 0,
+        summary: '',
+        improvementTip:
+          'Estruture a resposta com contexto, decisao tomada e resultado observado.',
+        mainGap: '',
+        suggestedNextIntent: '',
+        decisionRationale: '',
+      };
+    }
+
+    const isVague = this.isVagueAnswer(answer);
+    const baseScore = isVague
+      ? 2
+      : Math.min(Math.max(Math.floor(answer.length / 55), 4), 7);
 
     return {
       clarityScore: baseScore,
@@ -191,31 +150,15 @@ export class InterviewFallbackService {
       relevanceScore: isVague ? 2 : Math.min(baseScore + 1, 8),
       structureScore: isVague ? 1 : Math.max(baseScore - 1, 4),
       summary: isVague
-        ? 'A resposta foi vaga ou sem memoria suficiente para sustentar um follow-up valido.'
-        : 'A resposta trouxe base suficiente para continuar a entrevista, mas ainda pode ganhar mais especificidade.',
+        ? 'A resposta foi vaga ou sem detalhe suficiente para sustentar uma avaliacao precisa.'
+        : 'A resposta trouxe base suficiente para continuar, mas ainda pode ganhar mais especificidade.',
       improvementTip: isVague
-        ? 'Se nao lembrar desse caso, troque para outro exemplo real que voce consiga detalhar.'
-        : this.buildMinimalImprovementTip(interviewType),
-      mainGap: isVague
-        ? 'faltou um exemplo real para trabalhar'
-        : 'faltou mais especificidade na resposta',
-      suggestedNextIntent: isVague ? 'ask_example' : 'ask_context',
-      decisionRationale: isVague
-        ? 'Fallback detected a vague answer and redirected to a new concrete example.'
-        : 'Fallback used a minimal continuation because the structured interviewer output was unavailable.',
+        ? 'Traga um caso concreto que voce consiga detalhar com decisoes e resultados.'
+        : 'Explique a decisao, os trade-offs e como voce validou a solucao.',
+      mainGap: '',
+      suggestedNextIntent: '',
+      decisionRationale: '',
     };
-  }
-
-  private buildMinimalImprovementTip(interviewType: SessionInterviewType): string {
-    switch (interviewType) {
-      case 'TECHNICAL':
-        return 'Explique a decisao, os trade-offs e como voce validou a solucao.';
-      case 'CULTURAL':
-        return 'Traga um caso real e mostre como voce age, nao apenas o que voce valoriza.';
-      case 'BEHAVIORAL':
-      default:
-        return 'Estruture a resposta em contexto, acao, resultado e aprendizado.';
-    }
   }
 
   private getInterviewTypeLabel(interviewType: SessionInterviewType): string {
@@ -228,21 +171,5 @@ export class InterviewFallbackService {
       default:
         return 'Comportamental';
     }
-  }
-
-  private getFirstResumeProject(resumeContext?: ResumeContext | null): string | null {
-    const projects = Array.isArray(resumeContext?.structuredData?.projects)
-      ? resumeContext?.structuredData?.projects
-      : [];
-
-    return typeof projects?.[0] === 'string' ? projects[0] : null;
-  }
-
-  private getResumeSkillHint(resumeContext?: ResumeContext | null): string {
-    const skills = Array.isArray(resumeContext?.structuredData?.skills)
-      ? resumeContext?.structuredData?.skills
-      : [];
-
-    return typeof skills?.[0] === 'string' ? skills[0] : 'sua stack principal';
   }
 }

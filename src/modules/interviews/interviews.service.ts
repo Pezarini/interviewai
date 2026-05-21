@@ -14,8 +14,14 @@ import {
 import { AiService } from '../ai/ai.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ResumeService } from '../resume/resume.service';
-
-const MAX_TURNS = 3;
+import { InterviewPlannerService } from './plan/interview-planner.service';
+import { InterviewPlan } from './plan/interview-plan.types';
+import {
+  advancePlanAfterAnswer,
+  buildDirective,
+  getCurrentTopic,
+  registerQuestionAsked,
+} from './plan/topic-progression';
 
 type SessionStatus = 'IN_PROGRESS' | 'COMPLETED';
 type SessionMode = 'TEXT';
@@ -24,6 +30,7 @@ interface InterviewTurnRecord {
   id: string;
   sessionId: string;
   order: number;
+  topicSlug: string | null;
   question: string;
   answer: string | null;
   transcript: string | null;
@@ -68,6 +75,7 @@ interface InterviewSessionRecord {
   createdAt: Date;
   updatedAt: Date;
   lastActivityAt: Date;
+  plan: InterviewPlan | null;
   turns: InterviewTurnRecord[];
   feedback: InterviewFeedbackRecord | null;
   progress: InterviewProgress;
@@ -81,6 +89,7 @@ export class InterviewsService {
     private readonly prisma: PrismaService,
     private readonly aiService: AiService,
     private readonly resumeService: ResumeService,
+    private readonly planner: InterviewPlannerService,
   ) {}
 
   async createSession(
@@ -88,7 +97,13 @@ export class InterviewsService {
     mode: SessionMode = 'TEXT',
     interviewType: SessionInterviewType = 'BEHAVIORAL',
   ) {
-    await this.ensureProfile(userId);
+    const profile = await this.ensureProfile(userId);
+
+    if (!profile.role) {
+      throw new BadRequestException(
+        'Complete onboarding with a technical role before starting an interview',
+      );
+    }
 
     const existingSession = await this.findActiveSession(userId, interviewType);
     if (existingSession) {
@@ -101,10 +116,13 @@ export class InterviewsService {
       };
     }
 
+    const plan = this.planner.buildPlan(profile.role, profile.seniority);
     const sessionId = randomUUID();
+
     await this.prisma.$executeRaw(Prisma.sql`
       INSERT INTO "interview_sessions" (
-        "id", "user_id", "status", "mode", "interview_type", "started_at", "created_at", "updated_at", "last_activity_at"
+        "id", "user_id", "status", "mode", "interview_type", "plan",
+        "started_at", "created_at", "updated_at", "last_activity_at"
       )
       VALUES (
         ${sessionId},
@@ -112,6 +130,7 @@ export class InterviewsService {
         'IN_PROGRESS',
         ${mode}::"InterviewMode",
         ${interviewType},
+        ${JSON.stringify(plan)}::jsonb,
         NOW(),
         NOW(),
         NOW(),
@@ -159,7 +178,6 @@ export class InterviewsService {
   async startSession(userId: string, sessionId: string) {
     const profile = await this.ensureProfile(userId);
     const session = await this.getSession(userId, sessionId);
-    const resumeContext = await this.resumeService.getResumeContext(userId);
 
     if (session.status === 'COMPLETED') {
       return {
@@ -184,30 +202,45 @@ export class InterviewsService {
       };
     }
 
-    if (session.progress.answeredTurns >= MAX_TURNS) {
-      return this.completeSession(session.id, userId, profile, resumeContext);
+    if (session.turns.length === 0) {
+      const plan = this.requirePlan(session);
+      const directive = buildDirective(plan, {
+        previousQuestion: null,
+        previousAnswer: null,
+        coveredSummaries: [],
+      });
+
+      const generatedTurn = await this.aiService.runInterviewTurn(
+        profile,
+        session.interviewType,
+        directive,
+      );
+
+      await this.createTurn(
+        session.id,
+        1,
+        generatedTurn.interviewerMessage,
+        directive.topicSlug,
+      );
+      await this.persistPlan(session.id, registerQuestionAsked(plan));
+
+      const updatedSession = await this.getSession(userId, session.id);
+      return {
+        session: updatedSession,
+        currentQuestion: generatedTurn.interviewerMessage,
+        currentTurnOrder: updatedSession.currentTurnOrder,
+        progress: updatedSession.progress,
+        isComplete: false,
+      };
     }
 
-    const generatedTurn = await this.aiService.runInterviewTurn(
-      profile,
-      session.interviewType,
-      this.toPromptTurns(session.turns),
-      MAX_TURNS,
-      resumeContext,
-    );
-
-    await this.createTurn(
-      session.id,
-      session.turns.length + 1,
-      generatedTurn.interviewerMessage,
-    );
-    const updatedSession = await this.getSession(userId, session.id);
-
+    await this.touchSession(session.id);
+    const refreshedSession = await this.getSession(userId, session.id);
     return {
-      session: updatedSession,
-      currentQuestion: generatedTurn.interviewerMessage,
-      currentTurnOrder: updatedSession.currentTurnOrder,
-      progress: updatedSession.progress,
+      session: refreshedSession,
+      currentQuestion: refreshedSession.currentQuestion,
+      currentTurnOrder: refreshedSession.currentTurnOrder,
+      progress: refreshedSession.progress,
       isComplete: false,
     };
   }
@@ -215,7 +248,6 @@ export class InterviewsService {
   async submitAnswer(userId: string, sessionId: string, answer: string) {
     const profile = await this.ensureProfile(userId);
     const session = await this.getSession(userId, sessionId);
-    const resumeContext = await this.resumeService.getResumeContext(userId);
 
     if (session.status === 'COMPLETED') {
       throw new BadRequestException('Interview session is already completed');
@@ -230,23 +262,23 @@ export class InterviewsService {
       throw new BadRequestException('Current turn has already been answered');
     }
 
-    const turnsForModel = this.toPromptTurns(
-      session.turns.map((turn) =>
-        turn.id === currentTurn.id
-          ? {
-              ...turn,
-              answer,
-            }
-          : turn,
-      ),
+    const plan = this.requirePlan(session);
+
+    const advancedPlan = advancePlanAfterAnswer(plan);
+    const coveredSummaries = this.computeCoveredSummaries(
+      session.turns,
+      advancedPlan,
     );
+    const directive = buildDirective(advancedPlan, {
+      previousQuestion: currentTurn.question,
+      previousAnswer: answer,
+      coveredSummaries,
+    });
 
     const generatedTurn = await this.aiService.runInterviewTurn(
       profile,
       session.interviewType,
-      turnsForModel,
-      MAX_TURNS,
-      resumeContext,
+      directive,
     );
 
     await this.updateAnsweredTurn(currentTurn.id, answer, generatedTurn.evaluation);
@@ -256,24 +288,31 @@ export class InterviewsService {
       (turn) => turn.id === currentTurn.id,
     );
 
-    if (
-      refreshedSession.progress.answeredTurns >= MAX_TURNS ||
-      generatedTurn.shouldFinish
-    ) {
-      const completed = await this.completeSession(sessionId, userId, profile, resumeContext);
+    if (advancedPlan.status === 'COMPLETED') {
+      await this.persistPlan(sessionId, advancedPlan);
+      const resumeContext = await this.resumeService.getResumeContext(userId);
+      const completed = await this.completeSession(
+        sessionId,
+        userId,
+        profile,
+        resumeContext,
+      );
       return {
         ...completed,
         lastTurnEvaluation,
       };
     }
 
+    const nextTopic = getCurrentTopic(advancedPlan);
     await this.createTurn(
       sessionId,
       refreshedSession.turns.length + 1,
       generatedTurn.interviewerMessage,
+      nextTopic?.slug ?? null,
     );
-    const updatedSession = await this.getSession(userId, sessionId);
+    await this.persistPlan(sessionId, registerQuestionAsked(advancedPlan));
 
+    const updatedSession = await this.getSession(userId, sessionId);
     return {
       session: updatedSession,
       currentQuestion: generatedTurn.interviewerMessage,
@@ -334,17 +373,32 @@ export class InterviewsService {
     };
   }
 
-  private async createTurn(sessionId: string, order: number, question: string) {
+  private async createTurn(
+    sessionId: string,
+    order: number,
+    question: string,
+    topicSlug: string | null,
+  ) {
     const turnId = randomUUID();
 
     await this.prisma.$executeRaw(Prisma.sql`
       INSERT INTO "interview_turns"
-        ("id", "session_id", "order", "question", "created_at")
+        ("id", "session_id", "order", "topic_slug", "question", "created_at")
       VALUES
-        (${turnId}, ${sessionId}, ${order}, ${question}, NOW())
+        (${turnId}, ${sessionId}, ${order}, ${topicSlug}, ${question}, NOW())
     `);
 
     await this.touchSession(sessionId);
+  }
+
+  private async persistPlan(sessionId: string, plan: InterviewPlan) {
+    await this.prisma.$executeRaw(Prisma.sql`
+      UPDATE "interview_sessions"
+      SET "plan" = ${JSON.stringify(plan)}::jsonb,
+          "updated_at" = NOW(),
+          "last_activity_at" = NOW()
+      WHERE "id" = ${sessionId}
+    `);
   }
 
   private async updateAnsweredTurn(
@@ -419,6 +473,41 @@ export class InterviewsService {
     return profile;
   }
 
+  private requirePlan(session: InterviewSessionRecord): InterviewPlan {
+    if (!session.plan) {
+      throw new BadRequestException(
+        'Interview session has no plan. Create a new session.',
+      );
+    }
+
+    return session.plan;
+  }
+
+  /**
+   * One short summary per already-covered topic — the windowed context the LLM
+   * receives instead of the full transcript.
+   */
+  private computeCoveredSummaries(
+    turns: InterviewTurnRecord[],
+    plan: InterviewPlan,
+  ): Array<{ topicLabel: string; summary: string }> {
+    return plan.topics
+      .filter((topic) => topic.covered)
+      .map((topic) => {
+        const topicTurns = turns.filter(
+          (turn) =>
+            turn.topicSlug === topic.slug &&
+            !!turn.evaluationSummary &&
+            turn.evaluationSummary.trim().length > 0,
+        );
+        const lastTurn = topicTurns[topicTurns.length - 1];
+        return {
+          topicLabel: topic.label,
+          summary: lastTurn?.evaluationSummary?.trim() || '',
+        };
+      });
+  }
+
   private async findActiveSession(
     userId: string,
     interviewType?: SessionInterviewType,
@@ -473,10 +562,11 @@ export class InterviewsService {
       LIMIT 1
     `);
 
-    const turns = turnsRows.map((turn) => ({
+    const turns: InterviewTurnRecord[] = turnsRows.map((turn) => ({
       id: turn.id,
       sessionId: turn.session_id,
       order: Number(turn.order),
+      topicSlug: turn.topic_slug ?? null,
       question: turn.question,
       answer: turn.answer,
       transcript: turn.transcript,
@@ -500,6 +590,11 @@ export class InterviewsService {
     );
     const openTurn = turns.find((turn) => !turn.answer) || null;
 
+    const plan = (row.plan as InterviewPlan | null) ?? null;
+    const totalTurns = plan
+      ? plan.topics.reduce((sum, topic) => sum + topic.maxQuestions, 0)
+      : turns.length;
+
     return {
       id: row.id,
       userId: row.user_id,
@@ -511,6 +606,7 @@ export class InterviewsService {
       createdAt: row.created_at,
       updatedAt: row.updated_at,
       lastActivityAt: row.last_activity_at || row.updated_at,
+      plan,
       turns,
       feedback: feedbackRows[0]
         ? {
@@ -526,8 +622,8 @@ export class InterviewsService {
         : null,
       progress: {
         answeredTurns: answeredTurns.length,
-        totalTurns: MAX_TURNS,
-        remainingTurns: Math.max(MAX_TURNS - answeredTurns.length, 0),
+        totalTurns,
+        remainingTurns: Math.max(totalTurns - answeredTurns.length, 0),
       },
       currentQuestion: openTurn?.question || null,
       currentTurnOrder: openTurn?.order || null,

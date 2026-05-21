@@ -1,0 +1,61 @@
+{
+  "slug": "backend-node",
+  "label": "Backend Node.js",
+  "version": "1",
+  "themes": [
+    {
+      "slug": "apis",
+      "label": "APIs",
+      "isCore": true,
+      "order": 1,
+      "maxQuestions": 2,
+      "seniorityFloor": "junior",
+      "guidance": "Uma boa resposta demonstra design de endpoints REST, uso correto de status codes, versionamento, idempotencia, validacao de entrada e contrato de erro."
+    },
+    {
+      "slug": "banco-de-dados",
+      "label": "Banco de Dados",
+      "isCore": true,
+      "order": 2,
+      "maxQuestions": 2,
+      "seniorityFloor": "junior",
+      "guidance": "Uma boa resposta demonstra modelagem de dados, indices, transacoes, N+1, e criterio entre SQL e NoSQL para o problema."
+    },
+    {
+      "slug": "clean-code",
+      "label": "Clean Code",
+      "isCore": false,
+      "order": 3,
+      "maxQuestions": 2,
+      "seniorityFloor": "junior",
+      "guidance": "Uma boa resposta demonstra nomes claros, funcoes pequenas, baixo acoplamento, e exemplos reais de refatoracao guiada por legibilidade."
+    },
+    {
+      "slug": "redis",
+      "label": "Redis e Cache",
+      "isCore": false,
+      "order": 4,
+      "maxQuestions": 2,
+      "seniorityFloor": "pleno",
+      "guidance": "Uma boa resposta demonstra estrategias de cache, invalidacao, TTL, e quando o cache ajuda ou cria inconsistencia."
+    },
+    {
+      "slug": "arquitetura",
+      "label": "Arquitetura",
+      "isCore": true,
+      "order": 5,
+      "maxQuestions": 2,
+      "seniorityFloor": "pleno",
+      "guidance": "Uma boa resposta demonstra separacao de responsabilidades, limites de modulo, trade-offs de design e justificativa das decisoes."
+    },
+    {
+      "slug": "system-design",
+      "label": "System Design",
+      "isCore": false,
+      "order": 6,
+      "maxQuestions": 2,
+      "seniorityFloor": "senior",
+      "guidance": "Uma boa resposta demonstra decomposicao do sistema, trade-offs de escala, identificacao de gargalos e consistencia versus disponibilidade."
+    }
+  ]
+}

@@ -1,0 +1,61 @@
+{
+  "slug": "devops",
+  "label": "DevOps",
+  "version": "1",
+  "themes": [
+    {
+      "slug": "ci-cd",
+      "label": "CI/CD",
+      "isCore": true,
+      "order": 1,
+      "maxQuestions": 2,
+      "seniorityFloor": "junior",
+      "guidance": "Uma boa resposta demonstra pipelines, etapas de build/test/deploy, estrategias de release e rollback."
+    },
+    {
+      "slug": "containers",
+      "label": "Containers e Orquestracao",
+      "isCore": true,
+      "order": 2,
+      "maxQuestions": 2,
+      "seniorityFloor": "junior",
+      "guidance": "Uma boa resposta demonstra imagens, containers, e conceitos de orquestracao como deploy, scaling e health checks."
+    },
+    {
+      "slug": "infra-as-code",
+      "label": "Infra as Code",
+      "isCore": false,
+      "order": 3,
+      "maxQuestions": 2,
+      "seniorityFloor": "pleno",
+      "guidance": "Uma boa resposta demonstra provisionamento declarativo, versionamento de infra, idempotencia e ambientes reproduziveis."
+    },
+    {
+      "slug": "observabilidade",
+      "label": "Observabilidade",
+      "isCore": true,
+      "order": 4,
+      "maxQuestions": 2,
+      "seniorityFloor": "pleno",
+      "guidance": "Uma boa resposta demonstra logs, metricas, tracing, alertas e como investigar um incidente."
+    },
+    {
+      "slug": "redes-seguranca",
+      "label": "Redes e Seguranca",
+      "isCore": false,
+      "order": 5,
+      "maxQuestions": 2,
+      "seniorityFloor": "pleno",
+      "guidance": "Uma boa resposta demonstra segmentacao de rede, gestao de segredos, controle de acesso e superficie de ataque."
+    },
+    {
+      "slug": "confiabilidade",
+      "label": "Confiabilidade e Escalabilidade",
+      "isCore": false,
+      "order": 6,
+      "maxQuestions": 2,
+      "seniorityFloor": "senior",
+      "guidance": "Uma boa resposta demonstra SLO/SLI, capacidade, tolerancia a falhas e estrategias de escala."
+    }
+  ]
+}

@@ -1,0 +1,61 @@
+{
+  "slug": "backend-java",
+  "label": "Backend Java",
+  "version": "1",
+  "themes": [
+    {
+      "slug": "apis",
+      "label": "APIs e Spring",
+      "isCore": true,
+      "order": 1,
+      "maxQuestions": 2,
+      "seniorityFloor": "junior",
+      "guidance": "Uma boa resposta demonstra design de endpoints, injecao de dependencia, camadas controller/service/repository e tratamento de erro."
+    },
+    {
+      "slug": "banco-de-dados",
+      "label": "Banco de Dados e JPA",
+      "isCore": true,
+      "order": 2,
+      "maxQuestions": 2,
+      "seniorityFloor": "junior",
+      "guidance": "Uma boa resposta demonstra modelagem, indices, transacoes, lazy/eager loading e o problema N+1 com JPA/Hibernate."
+    },
+    {
+      "slug": "clean-code",
+      "label": "Clean Code",
+      "isCore": false,
+      "order": 3,
+      "maxQuestions": 2,
+      "seniorityFloor": "junior",
+      "guidance": "Uma boa resposta demonstra nomes claros, funcoes pequenas, baixo acoplamento e exemplos reais de refatoracao."
+    },
+    {
+      "slug": "concorrencia",
+      "label": "JVM e Concorrencia",
+      "isCore": false,
+      "order": 4,
+      "maxQuestions": 2,
+      "seniorityFloor": "pleno",
+      "guidance": "Uma boa resposta demonstra threads, pools, sincronizacao, imutabilidade e comportamento de memoria/garbage collector."
+    },
+    {
+      "slug": "arquitetura",
+      "label": "Arquitetura",
+      "isCore": true,
+      "order": 5,
+      "maxQuestions": 2,
+      "seniorityFloor": "pleno",
+      "guidance": "Uma boa resposta demonstra separacao de responsabilidades, limites de modulo, trade-offs de design e justificativa das decisoes."
+    },
+    {
+      "slug": "system-design",
+      "label": "System Design",
+      "isCore": false,
+      "order": 6,
+      "maxQuestions": 2,
+      "seniorityFloor": "senior",
+      "guidance": "Uma boa resposta demonstra decomposicao do sistema, trade-offs de escala, identificacao de gargalos e consistencia versus disponibilidade."
+    }
+  ]
+}

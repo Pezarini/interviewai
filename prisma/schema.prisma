@@ -24,6 +24,7 @@ model UserProfile {
   user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   professionalArea  String   @map("professional_area")
   currentPosition   String   @map("current_position")
+  role              String?
   seniority         String
   interviewType     String   @map("interview_type")
   interviewLanguage String   @map("interview_language")
@@ -61,6 +62,7 @@ model InterviewSession {
   createdAt      DateTime          @default(now()) @map("created_at")
   updatedAt      DateTime          @updatedAt @map("updated_at")
   lastActivityAt DateTime          @default(now()) @map("last_activity_at")
+  plan           Json?
   turns          InterviewTurn[]
   feedback       InterviewFeedback?
 
@@ -72,6 +74,7 @@ model InterviewTurn {
   sessionId           String           @map("session_id")
   session             InterviewSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
   order               Int
+  topicSlug           String?          @map("topic_slug")
   question            String
   answer              String?
   transcript          String?

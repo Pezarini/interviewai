@@ -1,0 +1,61 @@
+{
+  "slug": "frontend-react",
+  "label": "Frontend React",
+  "version": "1",
+  "themes": [
+    {
+      "slug": "fundamentos-react",
+      "label": "Fundamentos de React",
+      "isCore": true,
+      "order": 1,
+      "maxQuestions": 2,
+      "seniorityFloor": "junior",
+      "guidance": "Uma boa resposta demonstra componentizacao, fluxo de props, ciclo de renderizacao e o modelo declarativo do React."
+    },
+    {
+      "slug": "estado-hooks",
+      "label": "Estado e Hooks",
+      "isCore": true,
+      "order": 2,
+      "maxQuestions": 2,
+      "seniorityFloor": "junior",
+      "guidance": "Uma boa resposta demonstra uso correto de useState/useEffect, dependencias, estado derivado e quando elevar o estado."
+    },
+    {
+      "slug": "componentizacao",
+      "label": "Estilo e Componentizacao",
+      "isCore": false,
+      "order": 3,
+      "maxQuestions": 2,
+      "seniorityFloor": "junior",
+      "guidance": "Uma boa resposta demonstra reuso de componentes, composicao, organizacao de estilos e consistencia de design system."
+    },
+    {
+      "slug": "performance",
+      "label": "Performance",
+      "isCore": false,
+      "order": 4,
+      "maxQuestions": 2,
+      "seniorityFloor": "pleno",
+      "guidance": "Uma boa resposta demonstra memoizacao, re-render desnecessario, code splitting e medicao real de performance."
+    },
+    {
+      "slug": "testes",
+      "label": "Testes",
+      "isCore": false,
+      "order": 5,
+      "maxQuestions": 2,
+      "seniorityFloor": "pleno",
+      "guidance": "Uma boa resposta demonstra testes de componente, foco em comportamento do usuario e criterio do que vale testar."
+    },
+    {
+      "slug": "arquitetura-frontend",
+      "label": "Arquitetura Frontend",
+      "isCore": true,
+      "order": 6,
+      "maxQuestions": 2,
+      "seniorityFloor": "senior",
+      "guidance": "Uma boa resposta demonstra organizacao de pastas, gerencia de estado global, limites de modulo e trade-offs de design."
+    }
+  ]
+}

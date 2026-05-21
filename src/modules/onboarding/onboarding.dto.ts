@@ -5,6 +5,8 @@ import {
   MaxLength,
   MinLength,
 } from 'class-validator';
+import { ROLE_SLUGS } from '../interviews/catalog/catalog.types';
+import type { RoleSlug } from '../interviews/catalog/catalog.types';
 
 export type ProfessionalArea =
   | 'tecnologia'
@@ -55,6 +57,11 @@ export class CreateOnboardingDto {
   @MinLength(2)
   @MaxLength(100)
   current_position: string;
+
+  @IsString()
+  @IsNotEmpty()
+  @IsIn(ROLE_SLUGS)
+  role: RoleSlug;
 
   @IsString()
   @IsNotEmpty()

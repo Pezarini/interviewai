@@ -25,6 +25,7 @@ export class OnboardingService {
     const profileData = {
       professionalArea: data.professional_area,
       currentPosition: data.current_position,
+      role: data.role,
       seniority: data.seniority,
       interviewType: data.interview_type,
       interviewLanguage: data.interview_language,
