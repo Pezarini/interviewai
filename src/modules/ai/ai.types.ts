@@ -50,6 +50,7 @@ export interface InterviewDirective {
   topicSlug: string;
   topicLabel: string;
   topicGuidance: string;
+  selectedAngle: { id: string; text: string } | null;
   questionNumber: number;
   maxQuestions: number;
   /** True for the very first question of the whole session. */

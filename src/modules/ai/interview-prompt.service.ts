@@ -119,6 +119,11 @@ export class InterviewPromptService {
     lines.push('BACKEND DIRECTIVE (mandatory — never contradict it):');
     lines.push(`- Current topic: ${directive.topicLabel}`);
     lines.push(`- Topic guidance (what a good answer shows): ${directive.topicGuidance}`);
+    if (directive.selectedAngle) {
+      lines.push(
+        `- Explore this topic specifically through this angle: "${directive.selectedAngle.text}". Frame your question and follow-ups around this perspective — do not drift to other facets of the topic.`,
+      );
+    }
     lines.push(
       `- This is question ${directive.questionNumber} of at most ${directive.maxQuestions} in this topic.`,
     );

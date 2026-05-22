@@ -86,6 +86,32 @@ describe('topic-progression', () => {
       expect(directive.topicSlug).toBe('t0');
     });
 
+    it('is null when the current topic has no selected angle', () => {
+      const directive = buildDirective(makePlan(2), {
+        previousQuestion: null,
+        previousAnswer: null,
+        coveredSummaries: [],
+      });
+
+      expect(directive.selectedAngle).toBeNull();
+    });
+
+    it('propagates the selected angle of the current topic', () => {
+      const plan = makePlan(2);
+      plan.topics[0].selectedAngle = { id: 'idempotencia', text: 'Idempotência e retries' };
+
+      const directive = buildDirective(plan, {
+        previousQuestion: null,
+        previousAnswer: null,
+        coveredSummaries: [],
+      });
+
+      expect(directive.selectedAngle).toEqual({
+        id: 'idempotencia',
+        text: 'Idempotência e retries',
+      });
+    });
+
     it('produces a closing directive when the plan is completed', () => {
       const plan = makePlan(1);
       plan.status = 'COMPLETED';

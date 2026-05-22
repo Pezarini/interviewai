@@ -7,6 +7,7 @@ export interface InterviewPlanTopic {
   maxQuestions: number;
   questionsAsked: number;
   covered: boolean;
+  selectedAngle?: { id: string; text: string };
 }
 
 /**

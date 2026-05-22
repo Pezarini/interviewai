@@ -105,8 +105,12 @@ export class InterviewsService {
       };
     }
 
-    const plan = this.planner.buildPlan(profile.role, profile.seniority);
     const sessionId = randomUUID();
+    const plan = this.planner.buildPlan(
+      profile.role,
+      profile.seniority,
+      sessionId,
+    );
 
     await this.prisma.$executeRaw(Prisma.sql`
       INSERT INTO "interview_sessions" (
