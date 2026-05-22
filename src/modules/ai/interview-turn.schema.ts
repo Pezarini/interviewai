@@ -1,3 +1,5 @@
+import { FeedbackPriority, FeedbackQualitative } from './ai.types';
+
 /**
  * Structured LLM response for an interview turn.
  *
@@ -15,14 +17,6 @@ export interface StructuredInterviewTurnResponse {
     summary?: string;
     improvement_tip?: string;
   };
-}
-
-export interface StructuredInterviewFeedbackResponse {
-  overallScore: number;
-  strengths: string[];
-  weaknesses: string[];
-  recommendations: string[];
-  detailedAnalysis: string;
 }
 
 export function parseStructuredInterviewTurnResponse(
@@ -54,29 +48,80 @@ export function parseStructuredInterviewTurnResponse(
   }
 }
 
-export function parseStructuredInterviewFeedbackResponse(
+/**
+ * Parses the qualitative half of the feedback returned by the LLM. Scores are
+ * never read from here — the backend computes them deterministically.
+ * Returns null when the JSON is unusable so the caller can fall back.
+ */
+export function parseFeedbackQualitative(
   content: string | null,
-): StructuredInterviewFeedbackResponse | null {
+): FeedbackQualitative | null {
   if (!content) {
     return null;
   }
 
+  let parsed: any;
   try {
-    const parsed = JSON.parse(content) as StructuredInterviewFeedbackResponse;
-    if (
-      typeof parsed?.overallScore !== 'number' ||
-      !Array.isArray(parsed?.strengths) ||
-      !Array.isArray(parsed?.weaknesses) ||
-      !Array.isArray(parsed?.recommendations) ||
-      typeof parsed?.detailedAnalysis !== 'string'
-    ) {
-      return null;
-    }
-
-    return parsed;
+    parsed = JSON.parse(content);
   } catch {
     return null;
   }
+
+  if (!parsed || typeof parsed !== 'object') {
+    return null;
+  }
+
+  const headline = asString(parsed.headline).trim();
+  if (!headline) {
+    return null;
+  }
+
+  return {
+    headline,
+    senioritySignal: {
+      perceived: asString(parsed.senioritySignal?.perceived).trim(),
+      target: asString(parsed.senioritySignal?.target).trim(),
+      readout: asString(parsed.senioritySignal?.readout).trim(),
+    },
+    strengths: asArray(parsed.strengths)
+      .map((item) => ({
+        title: asString(item?.title).trim(),
+        evidence: asString(item?.evidence).trim(),
+      }))
+      .filter((item) => item.title.length > 0),
+    growthAreas: asArray(parsed.growthAreas)
+      .map((item) => ({
+        title: asString(item?.title).trim(),
+        whatHappened: asString(item?.whatHappened).trim(),
+        soWhat: asString(item?.soWhat).trim(),
+        fix: asString(item?.fix).trim(),
+        priority: asPriority(item?.priority),
+      }))
+      .filter((item) => item.title.length > 0),
+    themeVerdicts: asArray(parsed.themeVerdicts)
+      .map((item) => ({
+        theme: asString(item?.theme).trim(),
+        verdict: asString(item?.verdict).trim(),
+      }))
+      .filter((item) => item.theme.length > 0),
+    nextSteps: asArray(parsed.nextSteps)
+      .map((item) => ({
+        action: asString(item?.action).trim(),
+        why: asString(item?.why).trim(),
+      }))
+      .filter((item) => item.action.length > 0),
+    closingNote: asString(parsed.closingNote).trim(),
+  };
+}
+
+function asArray(value: unknown): any[] {
+  return Array.isArray(value) ? value : [];
+}
+
+function asPriority(value: unknown): FeedbackPriority {
+  return value === 'high' || value === 'medium' || value === 'low'
+    ? value
+    : 'medium';
 }
 
 function asString(value: unknown): string {

@@ -79,6 +79,88 @@ export function aggregateTurnScores(turns: InterviewPromptTurn[]): number | null
   return clampHundredScore(mean * 10);
 }
 
+export interface ThemeScoreInput {
+  slug: string;
+  label: string;
+}
+
+/**
+ * Splits the four per-turn dimensions into two candidate-facing scores:
+ * - communication = clarity + structure
+ * - technicalDepth = depth + relevance
+ * Each is a 0-100 mean across answered turns. Returns 0 when there is no data.
+ */
+export function aggregateDimensionScores(turns: InterviewPromptTurn[]): {
+  communication: number;
+  technicalDepth: number;
+} {
+  const answered = turns.filter(
+    (turn) => typeof turn.answer === 'string' && turn.answer.trim().length > 0,
+  );
+
+  return {
+    communication: averageDimension(answered, (turn) => [
+      turn.clarityScore,
+      turn.structureScore,
+    ]),
+    technicalDepth: averageDimension(answered, (turn) => [
+      turn.depthScore,
+      turn.relevanceScore,
+    ]),
+  };
+}
+
+function averageDimension(
+  turns: InterviewPromptTurn[],
+  pick: (turn: InterviewPromptTurn) => Array<number | null | undefined>,
+): number {
+  const perTurn = turns
+    .map((turn) => {
+      const values = pick(turn)
+        .map((value) => toFiniteScore(value))
+        .filter((value): value is number => value !== null);
+      if (values.length === 0) {
+        return null;
+      }
+      return values.reduce((acc, value) => acc + value, 0) / values.length;
+    })
+    .filter((value): value is number => value !== null);
+
+  if (perTurn.length === 0) {
+    return 0;
+  }
+
+  const mean = perTurn.reduce((acc, value) => acc + value, 0) / perTurn.length;
+  return clampHundredScore(mean * 10);
+}
+
+/**
+ * One 0-100 score per theme, grouping answered turns by `topicSlug` and
+ * reusing the same weighted aggregation as the overall score. Themes with no
+ * answered turn are dropped — we never show a score for something not asked.
+ */
+export function aggregateThemeScores(
+  turns: InterviewPromptTurn[],
+  themes: ThemeScoreInput[],
+): Array<{ theme: string; score: number }> {
+  return themes
+    .map((theme) => {
+      const themeTurns = turns.filter(
+        (turn) =>
+          turn.topicSlug === theme.slug &&
+          typeof turn.answer === 'string' &&
+          turn.answer.trim().length > 0,
+      );
+      return {
+        theme: theme.label,
+        score: aggregateTurnScores(themeTurns),
+        answered: themeTurns.length,
+      };
+    })
+    .filter((entry) => entry.answered > 0 && entry.score !== null)
+    .map((entry) => ({ theme: entry.theme, score: entry.score as number }));
+}
+
 function computeWeightedTurnScore(turn: InterviewPromptTurn): number | null {
   const clarity = toFiniteScore(turn.clarityScore);
   const depth = toFiniteScore(turn.depthScore);

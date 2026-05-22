@@ -1,13 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { UserProfile } from '@prisma/client';
 import {
-  GeneratedFeedback,
+  FeedbackQualitative,
   GeneratedInterviewTurn,
   GeneratedResumeProfile,
   GeneratedTurnEvaluation,
   InterviewDirective,
-  InterviewPromptTurn,
-  ResumeContext,
   SessionInterviewType,
 } from './ai.types';
 
@@ -30,27 +28,37 @@ export class InterviewFallbackService {
     };
   }
 
-  buildFallbackFeedback(
-    profile: UserProfile,
+  /**
+   * Qualitative feedback used when the LLM is unavailable. The numeric scores
+   * (overall, dimensions, themes) are still real — they are computed by the
+   * backend regardless — so only the written analysis is degraded here.
+   */
+  buildFallbackQualitative(
     interviewType: SessionInterviewType,
-    turns: InterviewPromptTurn[],
-    resumeContext?: ResumeContext | null,
-  ): GeneratedFeedback {
-    const answeredTurns = turns.filter(
-      (turn) => turn.answer && turn.answer.trim().length > 0,
-    );
-    const scoreBase = Math.min(52 + answeredTurns.length * 6, 78);
+    seniority: string,
+  ): FeedbackQualitative {
     const interviewLabel = this.getInterviewTypeLabel(interviewType).toLowerCase();
-    const resumeNote = resumeContext
-      ? ' O curriculo foi considerado no contexto, mas a analise final ficou limitada.'
-      : '';
 
     return {
-      overallScore: scoreBase,
-      strengths: ['Base suficiente para uma leitura inicial da entrevista.'],
-      weaknesses: ['Nao foi possivel gerar uma analise completa e especifica desta sessao.'],
-      recommendations: ['Refaca a entrevista para receber um feedback mais detalhado e acionavel.'],
-      detailedAnalysis: `Esta devolutiva foi gerada em modo de contingencia. A entrevista ${interviewLabel} teve material suficiente para uma leitura inicial, mas a analise rica por IA nao ficou disponivel nesta execucao. Use este resultado apenas como referencia parcial e refaca a sessao para obter diagnostico mais preciso.${resumeNote}`,
+      headline:
+        'Os scores desta entrevista foram calculados, mas a analise detalhada nao pode ser gerada agora.',
+      senioritySignal: {
+        perceived: '—',
+        target: seniority,
+        readout:
+          'A leitura de senioridade depende da analise por IA, que nao ficou disponivel nesta execucao. Os scores ao lado continuam validos.',
+      },
+      strengths: [],
+      growthAreas: [],
+      themeVerdicts: [],
+      nextSteps: [
+        {
+          action: `Refaca a entrevista ${interviewLabel} para receber a analise completa.`,
+          why: 'A devolutiva detalhada nao pode ser gerada nesta sessao.',
+        },
+      ],
+      closingNote:
+        'Esta devolutiva foi gerada em modo de contingencia. Use os scores como referencia e refaca a sessao para obter o diagnostico completo.',
     };
   }
 

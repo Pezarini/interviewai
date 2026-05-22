@@ -95,15 +95,12 @@ model InterviewTurn {
 }
 
 model InterviewFeedback {
-  id               String           @id @default(uuid())
-  sessionId        String           @unique @map("session_id")
-  session          InterviewSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
-  overallScore     Int              @map("overall_score")
-  strengths        Json
-  weaknesses       Json
-  recommendations  Json
-  detailedAnalysis String           @map("detailed_analysis")
-  createdAt        DateTime         @default(now()) @map("created_at")
+  id           String           @id @default(uuid())
+  sessionId    String           @unique @map("session_id")
+  session      InterviewSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  overallScore Int              @map("overall_score")
+  report       Json
+  createdAt    DateTime         @default(now()) @map("created_at")
 
   @@map("interview_feedbacks")
 }

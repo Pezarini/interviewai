@@ -6,7 +6,7 @@ import {
 import { randomUUID } from 'crypto';
 import { Prisma, UserProfile } from '@prisma/client';
 import {
-  GeneratedFeedback,
+  InterviewFeedbackReport,
   GeneratedTurnEvaluation,
   InterviewPromptTurn,
   SessionInterviewType,
@@ -47,17 +47,6 @@ interface InterviewTurnRecord {
   answeredAt: Date | null;
 }
 
-interface InterviewFeedbackRecord {
-  id: string;
-  sessionId: string;
-  overallScore: number;
-  strengths: string[];
-  weaknesses: string[];
-  recommendations: string[];
-  detailedAnalysis: string;
-  createdAt: Date;
-}
-
 interface InterviewProgress {
   answeredTurns: number;
   totalTurns: number;
@@ -77,7 +66,7 @@ interface InterviewSessionRecord {
   lastActivityAt: Date;
   plan: InterviewPlan | null;
   turns: InterviewTurnRecord[];
-  feedback: InterviewFeedbackRecord | null;
+  feedback: InterviewFeedbackReport | null;
   progress: InterviewProgress;
   currentQuestion: string | null;
   currentTurnOrder: number | null;
@@ -343,10 +332,15 @@ export class InterviewsService {
     const session = await this.getSession(userId, sessionId);
 
     if (!session.feedback) {
+      const themes = (session.plan?.topics ?? []).map((topic) => ({
+        slug: topic.slug,
+        label: topic.label,
+      }));
       const generatedFeedback = await this.aiService.generateFeedback(
         profile,
         session.interviewType,
         this.toPromptTurns(session.turns),
+        themes,
         resumeContext,
       );
 
@@ -435,29 +429,26 @@ export class InterviewsService {
     }
   }
 
-  private async upsertFeedback(sessionId: string, feedback: GeneratedFeedback) {
+  private async upsertFeedback(
+    sessionId: string,
+    feedback: InterviewFeedbackReport,
+  ) {
     const feedbackId = randomUUID();
 
     await this.prisma.$executeRaw(Prisma.sql`
       INSERT INTO "interview_feedbacks"
-        ("id", "session_id", "overall_score", "strengths", "weaknesses", "recommendations", "detailed_analysis", "created_at")
+        ("id", "session_id", "overall_score", "report", "created_at")
       VALUES
         (
           ${feedbackId},
           ${sessionId},
           ${feedback.overallScore},
-          ${JSON.stringify(feedback.strengths)}::jsonb,
-          ${JSON.stringify(feedback.weaknesses)}::jsonb,
-          ${JSON.stringify(feedback.recommendations)}::jsonb,
-          ${feedback.detailedAnalysis},
+          ${JSON.stringify(feedback)}::jsonb,
           NOW()
         )
       ON CONFLICT ("session_id") DO UPDATE SET
         "overall_score" = EXCLUDED."overall_score",
-        "strengths" = EXCLUDED."strengths",
-        "weaknesses" = EXCLUDED."weaknesses",
-        "recommendations" = EXCLUDED."recommendations",
-        "detailed_analysis" = EXCLUDED."detailed_analysis"
+        "report" = EXCLUDED."report"
     `);
   }
 
@@ -608,18 +599,7 @@ export class InterviewsService {
       lastActivityAt: row.last_activity_at || row.updated_at,
       plan,
       turns,
-      feedback: feedbackRows[0]
-        ? {
-            id: feedbackRows[0].id,
-            sessionId: feedbackRows[0].session_id,
-            overallScore: Number(feedbackRows[0].overall_score),
-            strengths: feedbackRows[0].strengths,
-            weaknesses: feedbackRows[0].weaknesses,
-            recommendations: feedbackRows[0].recommendations,
-            detailedAnalysis: feedbackRows[0].detailed_analysis,
-            createdAt: feedbackRows[0].created_at,
-          }
-        : null,
+      feedback: this.mapFeedbackReport(feedbackRows[0]),
       progress: {
         answeredTurns: answeredTurns.length,
         totalTurns,
@@ -635,6 +615,7 @@ export class InterviewsService {
       order: number;
       question: string;
       answer: string | null;
+      topicSlug?: string | null;
       suggestedNextIntent?: string | null;
       mainGap?: string | null;
       scoreClarity?: number | null;
@@ -647,6 +628,7 @@ export class InterviewsService {
       order: turn.order,
       question: turn.question,
       answer: turn.answer,
+      topicSlug: turn.topicSlug ?? null,
       suggestedNextIntent: turn.suggestedNextIntent ?? null,
       mainGap: turn.mainGap ?? null,
       clarityScore: turn.scoreClarity ?? null,
@@ -654,6 +636,19 @@ export class InterviewsService {
       relevanceScore: turn.scoreRelevance ?? null,
       structureScore: turn.scoreStructure ?? null,
     }));
+  }
+
+  /**
+   * The `report` column holds the full structured feedback. Legacy rows that
+   * predate the report (or were created before feedback finished) carry an
+   * empty object — treated as "no feedback yet".
+   */
+  private mapFeedbackReport(row: any): InterviewFeedbackReport | null {
+    const report = row?.report;
+    if (!report || typeof report !== 'object' || report.overallScore == null) {
+      return null;
+    }
+    return report as InterviewFeedbackReport;
   }
 
   private normalizeInterviewType(value: string | null | undefined): SessionInterviewType {

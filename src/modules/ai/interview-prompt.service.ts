@@ -18,6 +18,7 @@ interface BuildFeedbackPromptInput {
   profile: UserProfile;
   interviewType: SessionInterviewType;
   turns: InterviewPromptTurn[];
+  themes: string[];
   resumeContext?: ResumeContext | null;
 }
 
@@ -54,11 +55,17 @@ export class InterviewPromptService {
     );
     const rubric = this.promptLoader.loadFeedbackRubric();
 
+    const language = input.profile.interviewLanguage;
+    const themeList =
+      input.themes.length > 0
+        ? input.themes.map((theme) => `  - ${theme}`).join('\n')
+        : '  - (no themes recorded)';
+
     return {
       systemPrompt: `${base}\n\n${specific}\n\n${rubric}`,
       userPrompt: [
         `Interview type: ${input.interviewType}`,
-        `Interview language: ${input.profile.interviewLanguage}`,
+        `Interview language: ${language}`,
         `Candidate professional area: ${input.profile.professionalArea}`,
         `Candidate current role: ${input.profile.currentPosition}`,
         `Target seniority: ${input.profile.seniority}`,
@@ -67,30 +74,37 @@ export class InterviewPromptService {
         'Resume context:',
         this.buildResumeSummary(input.resumeContext),
         '',
-        'Full interview transcript:',
+        'Themes covered in this interview (verdict every one of them, by exact label):',
+        themeList,
+        '',
+        'Full interview transcript (with the per-turn scores already assigned):',
         this.buildTurnsSummary(input.turns),
         '',
-        'Generate the final interview feedback in valid JSON only.',
-        'Use the scoring rubric in the system prompt to assign overallScore. The score must be anchored to the TARGET seniority, not absolute.',
-        'Your feedback must be specific, evidence-based and directly useful for practice.',
-        'Do not give generic feedback like "faltou clareza" unless you explain exactly what was missing.',
-        'The strengths must mention concrete signals observed in the transcript, not vague praise.',
-        'The weaknesses must explain what was missing or weak in the candidate answers, not abstract labels only.',
-        'The recommendations must be actionable and phrased as the next thing the candidate should practice.',
-        'The detailedAnalysis must read like a concise senior interviewer summary and include:',
-        '- what the candidate did well',
-        '- what limited the performance',
-        '- what this suggests about the candidate level today',
-        '- what to focus on in the next training session',
-        'Avoid repeating the same idea across strengths, weaknesses and recommendations.',
-        'Prefer fewer, sharper points over broad generic coverage.',
-        'Return JSON with this exact shape:',
+        'YOUR TASK: write the QUALITATIVE part of the post-interview feedback.',
+        'You do NOT assign any numeric score — scores are computed by the system. Stay consistent with the per-turn scores shown above.',
+        '',
+        'Hard rules — feedback that breaks these is useless:',
+        '- Be specific. Every claim must point to something the candidate actually said.',
+        '- BANNED phrases (and anything equally vague): "faltou clareza", "boa resposta", "pode melhorar", "demonstrou conhecimento", "precisa se aprofundar" — unless you immediately say exactly in what and quote the moment.',
+        '- Each strength MUST include `evidence`: a short quote or close paraphrase of the candidate\'s own words. A strength with no evidence is invalid.',
+        '- Each growth area MUST separate `whatHappened` (the concrete fact in the answer), `soWhat` (why it limits the perceived level) and `fix` (one concrete thing to practice next time).',
+        '- `senioritySignal`: compare the level the candidate PROJECTED (`perceived`) against the TARGET (`target`), and justify it in `readout` with evidence, using the system rubric for calibration. Do not inflate.',
+        '- `themeVerdicts`: exactly one item per theme listed above, `theme` matching the label verbatim, `verdict` a single sharp sentence.',
+        '- `nextSteps`: 2-3 items, ordered by impact, each phrased as a concrete practice action.',
+        '- `headline`: ONE honest sentence that captures the interview — the verdict the candidate reads first.',
+        '- `closingNote`: 1-2 sentences, tone of a senior interviewer who is on the candidate\'s side — exigent but encouraging. Never robotic.',
+        '- Do not repeat the same idea across sections. Prefer 2-4 sharp items over broad generic coverage.',
+        `- Write every string in ${language}.`,
+        '',
+        'Return valid JSON only, with this exact shape:',
         '{',
-        '  "overallScore": 0,',
-        '  "strengths": ["string"],',
-        '  "weaknesses": ["string"],',
-        '  "recommendations": ["string"],',
-        '  "detailedAnalysis": "string"',
+        '  "headline": "string",',
+        '  "senioritySignal": { "perceived": "string", "target": "string", "readout": "string" },',
+        '  "strengths": [ { "title": "string", "evidence": "string" } ],',
+        '  "growthAreas": [ { "title": "string", "whatHappened": "string", "soWhat": "string", "fix": "string", "priority": "high|medium|low" } ],',
+        '  "themeVerdicts": [ { "theme": "string", "verdict": "string" } ],',
+        '  "nextSteps": [ { "action": "string", "why": "string" } ],',
+        '  "closingNote": "string"',
         '}',
       ].join('\n'),
     };
@@ -213,9 +227,34 @@ export class InterviewPromptService {
     return turns
       .map((turn) => {
         const answer = turn.answer?.trim() || '[no answer yet]';
-        return `Turn ${turn.order}\nInterviewer: ${turn.question}\nCandidate: ${answer}`;
+        const scores = this.buildTurnScoreLine(turn);
+        return [
+          `Turn ${turn.order}`,
+          `Interviewer: ${turn.question}`,
+          `Candidate: ${answer}`,
+          scores,
+        ]
+          .filter(Boolean)
+          .join('\n');
       })
       .join('\n\n');
+  }
+
+  private buildTurnScoreLine(turn: InterviewPromptTurn): string {
+    const parts: string[] = [];
+    if (typeof turn.clarityScore === 'number') {
+      parts.push(`clarity ${turn.clarityScore}`);
+    }
+    if (typeof turn.depthScore === 'number') {
+      parts.push(`depth ${turn.depthScore}`);
+    }
+    if (typeof turn.relevanceScore === 'number') {
+      parts.push(`relevance ${turn.relevanceScore}`);
+    }
+    if (typeof turn.structureScore === 'number') {
+      parts.push(`structure ${turn.structureScore}`);
+    }
+    return parts.length > 0 ? `Scores (0-10): ${parts.join(', ')}` : '';
   }
 
   private buildResumeSummary(resumeContext?: ResumeContext | null): string {
