@@ -1,7 +1,7 @@
 {
   "slug": "backend-node",
   "label": "Backend Node.js",
-  "version": "1",
+  "version": "2",
   "themes": [
     {
       "slug": "apis",
@@ -10,7 +10,20 @@
       "order": 1,
       "maxQuestions": 2,
       "seniorityFloor": "junior",
-      "guidance": "Uma boa resposta demonstra design de endpoints REST, uso correto de status codes, versionamento, idempotencia, validacao de entrada e contrato de erro."
+      "guidance": "Uma boa resposta demonstra design de endpoints REST, uso correto de status codes, versionamento, idempotencia, validacao de entrada e contrato de erro.",
+      "angles": [
+        { "id": "design-rest", "text": "Design de endpoints REST, recursos e granularidade" },
+        { "id": "status-e-erros", "text": "Status codes corretos e contrato de erro consistente" },
+        { "id": "idempotencia", "text": "Idempotencia e seguranca de retries em operacoes de escrita" },
+        { "id": "versionamento", "text": "Versionamento e evolucao de contrato sem quebrar clientes" }
+      ],
+      "scenarios": [
+        { "id": "retry-duplicado", "text": "Um cliente chamou o endpoint de criacao duas vezes por causa de um timeout e gerou dois registros; discuta como desenhar a API para evitar isso." },
+        { "id": "erro-inconsistente", "text": "Dois endpoints da mesma API retornam erros em formatos diferentes e o time de frontend nao consegue tratar de forma generica." },
+        { "id": "campo-novo-obrigatorio", "text": "O produto pede um campo novo obrigatorio em um endpoint ja consumido por apps em producao." }
+      ],
+      "difficulty": ["junior", "pleno", "senior"],
+      "questionRange": { "min": 2, "max": 3 }
     },
     {
       "slug": "banco-de-dados",
@@ -19,7 +32,20 @@
       "order": 2,
       "maxQuestions": 2,
       "seniorityFloor": "junior",
-      "guidance": "Uma boa resposta demonstra modelagem de dados, indices, transacoes, N+1, e criterio entre SQL e NoSQL para o problema."
+      "guidance": "Uma boa resposta demonstra modelagem de dados, indices, transacoes, N+1, e criterio entre SQL e NoSQL para o problema.",
+      "angles": [
+        { "id": "modelagem", "text": "Modelagem de dados e normalizacao versus desnormalizacao" },
+        { "id": "indices", "text": "Indices, planos de consulta e impacto em leitura e escrita" },
+        { "id": "transacoes", "text": "Transacoes, isolamento e consistencia sob concorrencia" },
+        { "id": "sql-vs-nosql", "text": "Criterio entre SQL e NoSQL para o problema concreto" }
+      ],
+      "scenarios": [
+        { "id": "query-degradada", "text": "Uma listagem que era rapida ficou lenta conforme a tabela cresceu; descreva como voce investiga e corrige." },
+        { "id": "n-mais-um", "text": "Uma tela carrega uma lista e dispara uma consulta ao banco por item; o time pede ajuda para resolver." },
+        { "id": "escolha-de-banco", "text": "Um servico novo precisa de leitura muito rapida e parte do time quer trocar de banco sem medir o problema." }
+      ],
+      "difficulty": ["junior", "pleno", "senior"],
+      "questionRange": { "min": 2, "max": 3 }
     },
     {
       "slug": "clean-code",
@@ -28,7 +54,18 @@
       "order": 3,
       "maxQuestions": 2,
       "seniorityFloor": "junior",
-      "guidance": "Uma boa resposta demonstra nomes claros, funcoes pequenas, baixo acoplamento, e exemplos reais de refatoracao guiada por legibilidade."
+      "guidance": "Uma boa resposta demonstra nomes claros, funcoes pequenas, baixo acoplamento, e exemplos reais de refatoracao guiada por legibilidade.",
+      "angles": [
+        { "id": "nomes-e-funcoes", "text": "Nomes claros e funcoes pequenas com responsabilidade unica" },
+        { "id": "acoplamento", "text": "Baixo acoplamento e fronteiras claras entre modulos" },
+        { "id": "refatoracao", "text": "Refatoracao guiada por legibilidade sem mudar comportamento" }
+      ],
+      "scenarios": [
+        { "id": "funcao-gigante", "text": "Voce abre uma funcao de trezentas linhas que ninguem do time quer tocar; por onde voce comeca." },
+        { "id": "regra-duplicada", "text": "A mesma regra de negocio aparece copiada em quatro lugares e ja comecou a divergir entre eles." }
+      ],
+      "difficulty": ["junior", "pleno", "senior"],
+      "questionRange": { "min": 1, "max": 2 }
     },
     {
       "slug": "redis",
@@ -37,7 +74,20 @@
       "order": 4,
       "maxQuestions": 2,
       "seniorityFloor": "pleno",
-      "guidance": "Uma boa resposta demonstra estrategias de cache, invalidacao, TTL, e quando o cache ajuda ou cria inconsistencia."
+      "guidance": "Uma boa resposta demonstra estrategias de cache, invalidacao, TTL, e quando o cache ajuda ou cria inconsistencia.",
+      "angles": [
+        { "id": "invalidacao", "text": "Estrategias de invalidacao e o custo de servir dados velhos" },
+        { "id": "cache-aside-vs-write-through", "text": "Cache-aside versus write-through e quando cada um se aplica" },
+        { "id": "lock-distribuido", "text": "Redis como lock distribuido e seus modos de falha" },
+        { "id": "ttl-e-eviction", "text": "Politicas de TTL e eviction sob pressao de memoria" }
+      ],
+      "scenarios": [
+        { "id": "retries-pagamentos", "text": "Uma API de pagamentos faz retries e o time comeca a ver cobrancas duplicadas; discuta onde cache e idempotencia entram nessa historia." },
+        { "id": "endpoint-lento", "text": "Um endpoint de catalogo ficou lento e o time quer cachear; o que voce pergunta e verifica antes de aceitar a solucao." },
+        { "id": "dados-velhos-pos-deploy", "text": "Depois de um deploy, usuarios reclamam de dados desatualizados que somem ao recarregar a pagina." }
+      ],
+      "difficulty": ["pleno", "senior", "especialista"],
+      "questionRange": { "min": 1, "max": 3 }
     },
     {
       "slug": "arquitetura",
@@ -46,7 +96,19 @@
       "order": 5,
       "maxQuestions": 2,
       "seniorityFloor": "pleno",
-      "guidance": "Uma boa resposta demonstra separacao de responsabilidades, limites de modulo, trade-offs de design e justificativa das decisoes."
+      "guidance": "Uma boa resposta demonstra separacao de responsabilidades, limites de modulo, trade-offs de design e justificativa das decisoes.",
+      "angles": [
+        { "id": "responsabilidades", "text": "Separacao de responsabilidades e limites de modulo" },
+        { "id": "trade-offs", "text": "Trade-offs de design e justificativa explicita das decisoes" },
+        { "id": "dependencias", "text": "Direcao de dependencias e isolamento do dominio" }
+      ],
+      "scenarios": [
+        { "id": "modulo-concentrador", "text": "Um modulo concentra regras de tres dominios diferentes e cada deploy vira um risco." },
+        { "id": "decisao-travada", "text": "O time discute uma decisao de arquitetura ha duas semanas sem conseguir fechar." },
+        { "id": "acoplamento-a-fornecedor", "text": "Uma mudanca de um fornecedor externo obrigou a alterar metade da base de codigo." }
+      ],
+      "difficulty": ["pleno", "senior", "especialista"],
+      "questionRange": { "min": 2, "max": 3 }
     },
     {
       "slug": "system-design",
@@ -55,7 +117,19 @@
       "order": 6,
       "maxQuestions": 2,
       "seniorityFloor": "senior",
-      "guidance": "Uma boa resposta demonstra decomposicao do sistema, trade-offs de escala, identificacao de gargalos e consistencia versus disponibilidade."
+      "guidance": "Uma boa resposta demonstra decomposicao do sistema, trade-offs de escala, identificacao de gargalos e consistencia versus disponibilidade.",
+      "angles": [
+        { "id": "decomposicao", "text": "Decomposicao do sistema em componentes e fluxos de dados" },
+        { "id": "escala-e-gargalos", "text": "Trade-offs de escala e identificacao de gargalos" },
+        { "id": "consistencia-vs-disponibilidade", "text": "Consistencia versus disponibilidade no contexto do problema" }
+      ],
+      "scenarios": [
+        { "id": "pico-de-trafego", "text": "Um lancamento vai multiplicar o trafego por dez em uma data ja conhecida." },
+        { "id": "feed-tempo-real", "text": "O produto quer um feed que pareca em tempo real para milhoes de usuarios." },
+        { "id": "saldos-divergentes", "text": "Dois servicos mostram saldos diferentes para o mesmo usuario ao mesmo tempo." }
+      ],
+      "difficulty": ["senior", "especialista", "lideranca"],
+      "questionRange": { "min": 2, "max": 4 }
     }
   ]
 }

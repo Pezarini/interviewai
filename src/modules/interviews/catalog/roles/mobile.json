@@ -1,7 +1,7 @@
 {
   "slug": "mobile",
   "label": "Mobile",
-  "version": "1",
+  "version": "2",
   "themes": [
     {
       "slug": "fundamentos-mobile",
@@ -10,7 +10,18 @@
       "order": 1,
       "maxQuestions": 2,
       "seniorityFloor": "junior",
-      "guidance": "Uma boa resposta demonstra ciclo de vida da aplicacao, componentes de UI e o modelo da plataforma mobile escolhida."
+      "guidance": "Uma boa resposta demonstra ciclo de vida da aplicacao, componentes de UI e o modelo da plataforma mobile escolhida.",
+      "angles": [
+        { "id": "ciclo-vida-app", "text": "Estados do ciclo de vida (foreground, background, killed) e o que salvar em cada transicao" },
+        { "id": "nativo-vs-crossplataforma", "text": "Trade-offs entre desenvolvimento nativo e cross-platform para o contexto do produto" },
+        { "id": "guidelines-plataforma", "text": "Diferenca entre Human Interface Guidelines e Material Design e como isso afeta decisoes de UI" }
+      ],
+      "scenarios": [
+        { "id": "estado-perdido-background", "text": "O usuario preencheu um formulario longo, saiu para outro app e voltou; o app estava morto e perdeu tudo." },
+        { "id": "comportamento-diferente-ios-android", "text": "O mesmo codigo React Native tem comportamento diferente no iOS e no Android; o time nao sabe por onde comecar." }
+      ],
+      "difficulty": ["junior", "pleno", "senior"],
+      "questionRange": { "min": 2, "max": 3 }
     },
     {
       "slug": "ui-navegacao",
@@ -19,7 +30,18 @@
       "order": 2,
       "maxQuestions": 2,
       "seniorityFloor": "junior",
-      "guidance": "Uma boa resposta demonstra navegacao entre telas, layout responsivo, gestos e consistencia de experiencia."
+      "guidance": "Uma boa resposta demonstra navegacao entre telas, layout responsivo, gestos e consistencia de experiencia.",
+      "angles": [
+        { "id": "stack-tab-drawer", "text": "Quando usar stack, tabs ou drawer navigator e como combina-los sem confundir o usuario" },
+        { "id": "layout-responsivo", "text": "Layout responsivo para diferentes tamanhos de tela e orientacoes sem media queries" },
+        { "id": "deep-linking", "text": "Deep linking e o desafio de navegar para uma tela especifica a partir de uma notificacao ou URL externa" }
+      ],
+      "scenarios": [
+        { "id": "botao-voltar-inconsistente", "text": "O botao voltar do Android tem comportamento diferente do gesto de swipe do iOS e os usuarios reclamam." },
+        { "id": "notificacao-abre-tela-errada", "text": "Uma notificacao push deveria abrir direto a tela do pedido, mas abre o app na home quando o app esta em background." }
+      ],
+      "difficulty": ["junior", "pleno", "senior"],
+      "questionRange": { "min": 2, "max": 3 }
     },
     {
       "slug": "estado-dados",
@@ -28,7 +50,18 @@
       "order": 3,
       "maxQuestions": 2,
       "seniorityFloor": "junior",
-      "guidance": "Uma boa resposta demonstra gerencia de estado, cache local, sincronizacao com API e modo offline."
+      "guidance": "Uma boa resposta demonstra gerencia de estado, cache local, sincronizacao com API e modo offline.",
+      "angles": [
+        { "id": "offline-first", "text": "Estrategia offline-first, persistencia local e o que fazer quando a API volta com dados mais recentes" },
+        { "id": "sincronizacao-conflito", "text": "Sincronizacao de dados e resolucao de conflitos entre edicoes offline e o servidor" },
+        { "id": "atualizacao-otimista", "text": "Atualizacao otimista na UI e rollback quando a operacao falha no servidor" }
+      ],
+      "scenarios": [
+        { "id": "edicao-offline-conflito", "text": "O usuario editou um registro offline, ficou sem internet por horas e agora vai sincronizar; o servidor tem uma versao mais nova." },
+        { "id": "dados-velhos-force-close", "text": "Apos forcar o fechamento do app, o usuario ve dados antigos na tela de inicio por alguns segundos." }
+      ],
+      "difficulty": ["junior", "pleno", "senior"],
+      "questionRange": { "min": 2, "max": 3 }
     },
     {
       "slug": "performance-memoria",
@@ -37,7 +70,18 @@
       "order": 4,
       "maxQuestions": 2,
       "seniorityFloor": "pleno",
-      "guidance": "Uma boa resposta demonstra listas longas, uso de memoria, renderizacao eficiente e medicao real de performance."
+      "guidance": "Uma boa resposta demonstra listas longas, uso de memoria, renderizacao eficiente e medicao real de performance.",
+      "angles": [
+        { "id": "flatlist-scrollview", "text": "FlatList versus ScrollView para listas longas e o impacto de cada um na memoria" },
+        { "id": "vazamento-memoria", "text": "Vazamentos de memoria por listeners e timers nao removidos ao desmontar a tela" },
+        { "id": "otimizacao-imagens", "text": "Estrategias de carregamento e cache de imagens para nao degradar a experiencia em conexoes lentas" }
+      ],
+      "scenarios": [
+        { "id": "feed-degrada-scroll", "text": "Um feed de fotos fica mais lento conforme o usuario faz scroll; em dispositivos antigos chega a travar." },
+        { "id": "crash-memoria-android", "text": "O app crasha em dispositivos Android de entrada com pouca RAM; o crash report aponta uso excessivo de memoria." }
+      ],
+      "difficulty": ["pleno", "senior", "especialista"],
+      "questionRange": { "min": 1, "max": 3 }
     },
     {
       "slug": "integracoes-nativas",
@@ -46,7 +90,18 @@
       "order": 5,
       "maxQuestions": 2,
       "seniorityFloor": "pleno",
-      "guidance": "Uma boa resposta demonstra acesso a recursos nativos, permissoes, push notifications e bridges nativas."
+      "guidance": "Uma boa resposta demonstra acesso a recursos nativos, permissoes, push notifications e bridges nativas.",
+      "angles": [
+        { "id": "fluxo-permissoes", "text": "Fluxo de solicitacao de permissoes, o contexto certo para pedir e o que fazer quando o usuario nega" },
+        { "id": "push-notifications", "text": "Setup de push notifications, diferencas entre iOS e Android e tratamento quando o app esta morto" },
+        { "id": "bridge-nativa", "text": "Quando criar uma bridge nativa e os custos de manutencao de codigo nativo em projetos cross-platform" }
+      ],
+      "scenarios": [
+        { "id": "permissao-camera-negada", "text": "O usuario negou a permissao de camera no meio do fluxo de envio de documento; o app quebra sem tratamento." },
+        { "id": "notificacao-app-morto", "text": "Uma notificacao push chega com o app completamente fechado; ao clicar, o usuario deveria ir direto para o pedido relacionado." }
+      ],
+      "difficulty": ["pleno", "senior", "especialista"],
+      "questionRange": { "min": 1, "max": 2 }
     },
     {
       "slug": "publicacao",
@@ -55,7 +110,18 @@
       "order": 6,
       "maxQuestions": 2,
       "seniorityFloor": "senior",
-      "guidance": "Uma boa resposta demonstra build, versionamento, processo de loja, distribuicao e atualizacoes."
+      "guidance": "Uma boa resposta demonstra build, versionamento, processo de loja, distribuicao e atualizacoes.",
+      "angles": [
+        { "id": "versionamento-atualizacao-forcada", "text": "Estrategia de versionamento semantico e como forcar atualizacao quando uma versao tem bug critico" },
+        { "id": "ci-cd-mobile", "text": "Pipeline de CI/CD para mobile com Fastlane ou EAS Build e o que automatizar" },
+        { "id": "atualizacao-ota", "text": "Over-the-air updates, o que pode e o que nao pode ser enviado via OTA segundo as politicas das lojas" }
+      ],
+      "scenarios": [
+        { "id": "bug-critico-producao", "text": "Um bug critico em producao esta causando crash para 10% dos usuarios; voce tem 2 horas para resolver e publicar." },
+        { "id": "rejeicao-app-store", "text": "O app foi rejeitado pela App Store na revisao por uma feature nova; o prazo de lancamento era ontem." }
+      ],
+      "difficulty": ["senior", "especialista", "lideranca"],
+      "questionRange": { "min": 2, "max": 3 }
     }
   ]
 }

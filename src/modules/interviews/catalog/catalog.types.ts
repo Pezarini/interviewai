@@ -23,6 +23,24 @@ export const ROLE_SLUGS = [
 
 export type RoleSlug = (typeof ROLE_SLUGS)[number];
 
+/** A perspective/sub-direction a theme can be questioned from. */
+export interface ThemeAngle {
+  id: string;
+  text: string;
+}
+
+/** A concrete real-world situation used to frame a question. */
+export interface ThemeScenario {
+  id: string;
+  text: string;
+}
+
+/** Allowed range for how many questions a theme may take. */
+export interface ThemeQuestionRange {
+  min: number;
+  max: number;
+}
+
 export interface RoleTheme {
   slug: string;
   label: string;
@@ -31,6 +49,16 @@ export interface RoleTheme {
   maxQuestions: number;
   seniorityFloor: Seniority;
   guidance: string;
+  // --- Catalog v2 foundation (optional; not yet consumed by orchestration) ---
+  angles?: ThemeAngle[];
+  scenarios?: ThemeScenario[];
+  /**
+   * Intensities at which the theme can be questioned. Reuses the Seniority
+   * scale. Orthogonal to `seniorityFloor`: `seniorityFloor` gates whether the
+   * theme enters the plan at all; `difficulty` is how hard to pitch it.
+   */
+  difficulty?: Seniority[];
+  questionRange?: ThemeQuestionRange;
 }
 
 export interface RoleCatalog {

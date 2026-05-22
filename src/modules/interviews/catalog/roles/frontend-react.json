@@ -1,7 +1,7 @@
 {
   "slug": "frontend-react",
   "label": "Frontend React",
-  "version": "1",
+  "version": "2",
   "themes": [
     {
       "slug": "fundamentos-react",
@@ -10,7 +10,20 @@
       "order": 1,
       "maxQuestions": 2,
       "seniorityFloor": "junior",
-      "guidance": "Uma boa resposta demonstra componentizacao, fluxo de props, ciclo de renderizacao e o modelo declarativo do React."
+      "guidance": "Uma boa resposta demonstra componentizacao, fluxo de props, ciclo de renderizacao e o modelo declarativo do React.",
+      "angles": [
+        { "id": "modelo-componentes", "text": "Modelo de componentes, composicao versus heranca e granularidade de responsabilidade" },
+        { "id": "fluxo-props", "text": "Fluxo unidirecional de dados, prop drilling e quando ele se torna problema" },
+        { "id": "ciclo-renderizacao", "text": "Quando o React re-renderiza um componente e o custo de renders desnecessarios" },
+        { "id": "declarativo-vs-imperativo", "text": "Diferenca entre o modelo declarativo do React e manipulacao imperativa do DOM" }
+      ],
+      "scenarios": [
+        { "id": "componente-pai-re-render", "text": "Um componente pai atualiza um estado e todos os filhos re-renderizam mesmo sem receber props novas; o que esta acontecendo." },
+        { "id": "prop-drilling-profundo", "text": "Um dado precisa chegar ao quinto nivel de componentes aninhados; como voce decide entre prop drilling, contexto ou estado global." },
+        { "id": "estado-sincronizado", "text": "Dois componentes irmaos precisam do mesmo dado atualizado ao mesmo tempo; como voce organiza." }
+      ],
+      "difficulty": ["junior", "pleno", "senior"],
+      "questionRange": { "min": 2, "max": 3 }
     },
     {
       "slug": "estado-hooks",
@@ -19,7 +32,20 @@
       "order": 2,
       "maxQuestions": 2,
       "seniorityFloor": "junior",
-      "guidance": "Uma boa resposta demonstra uso correto de useState/useEffect, dependencias, estado derivado e quando elevar o estado."
+      "guidance": "Uma boa resposta demonstra uso correto de useState/useEffect, dependencias, estado derivado e quando elevar o estado.",
+      "angles": [
+        { "id": "dependencias-useeffect", "text": "Array de dependencias do useEffect, dependencias faltando e stale closures" },
+        { "id": "estado-derivado", "text": "Estado derivado versus estado armazenado e o problema de manter dois estados sincronizados" },
+        { "id": "elevacao-estado", "text": "Quando e como elevar o estado para o componente pai sem causar re-renders excessivos" },
+        { "id": "custom-hooks", "text": "Extracao de logica para custom hooks como forma de reuso e separacao de responsabilidades" }
+      ],
+      "scenarios": [
+        { "id": "loop-infinito-effect", "text": "Um useEffect dispara em loop infinito; o desenvolvedor nao entende por que o componente fica re-renderizando." },
+        { "id": "valor-desatualizado-closure", "text": "Um event handler lendo um estado do React sempre ve o valor inicial; o candidato precisa explicar o que esta acontecendo." },
+        { "id": "estado-nao-atualiza", "text": "O usuario clica num botao, o estado e atualizado, mas a tela nao reflete; o desenvolvedor investiga por que." }
+      ],
+      "difficulty": ["junior", "pleno", "senior"],
+      "questionRange": { "min": 2, "max": 3 }
     },
     {
       "slug": "componentizacao",
@@ -28,7 +54,18 @@
       "order": 3,
       "maxQuestions": 2,
       "seniorityFloor": "junior",
-      "guidance": "Uma boa resposta demonstra reuso de componentes, composicao, organizacao de estilos e consistencia de design system."
+      "guidance": "Uma boa resposta demonstra reuso de componentes, composicao, organizacao de estilos e consistencia de design system.",
+      "angles": [
+        { "id": "composicao-reuso", "text": "Reuso via composicao de componentes e quando criar um componente versus reutilizar" },
+        { "id": "componentes-controlados", "text": "Diferenca entre componentes controlados e nao controlados e quando cada um e mais adequado" },
+        { "id": "design-system", "text": "Consistencia de design system, tokens de estilo e como evitar variantes descontroladas de um componente" }
+      ],
+      "scenarios": [
+        { "id": "botao-com-variantes-demais", "text": "O componente de botao acumulou 12 props diferentes para cobrir todos os casos; como voce refatora." },
+        { "id": "formulario-contexto-novo", "text": "Um formulario de cadastro foi reaproveitado numa tela de edicao e quebrou; o componente assumia contexto que nao existia." }
+      ],
+      "difficulty": ["junior", "pleno", "senior"],
+      "questionRange": { "min": 1, "max": 2 }
     },
     {
       "slug": "performance",
@@ -37,7 +74,19 @@
       "order": 4,
       "maxQuestions": 2,
       "seniorityFloor": "pleno",
-      "guidance": "Uma boa resposta demonstra memoizacao, re-render desnecessario, code splitting e medicao real de performance."
+      "guidance": "Uma boa resposta demonstra memoizacao, re-render desnecessario, code splitting e medicao real de performance.",
+      "angles": [
+        { "id": "memo-usememo-callback", "text": "Quando usar React.memo, useMemo e useCallback de forma justificada sem otimizacao prematura" },
+        { "id": "virtualizacao", "text": "Virtualizacao de listas longas e o custo de renderizar elementos fora da viewport" },
+        { "id": "code-splitting", "text": "Code splitting com React.lazy e Suspense e impacto real no tempo de carregamento inicial" },
+        { "id": "profiling", "text": "Uso do React DevTools Profiler para identificar o componente que realmente esta causando lentidao" }
+      ],
+      "scenarios": [
+        { "id": "dashboard-lento-200-itens", "text": "Um dashboard com 200 cards ficou lento ao atualizar o filtro; o usuario reclamou que a tela trava por um segundo." },
+        { "id": "checkout-re-renders", "text": "A pagina de checkout re-renderiza tudo ao digitar no campo de CEP; o time quer saber como resolver sem reescrever tudo." }
+      ],
+      "difficulty": ["pleno", "senior", "especialista"],
+      "questionRange": { "min": 1, "max": 3 }
     },
     {
       "slug": "testes",
@@ -46,7 +95,18 @@
       "order": 5,
       "maxQuestions": 2,
       "seniorityFloor": "pleno",
-      "guidance": "Uma boa resposta demonstra testes de componente, foco em comportamento do usuario e criterio do que vale testar."
+      "guidance": "Uma boa resposta demonstra testes de componente, foco em comportamento do usuario e criterio do que vale testar.",
+      "angles": [
+        { "id": "comportamento-vs-implementacao", "text": "Testar comportamento do usuario versus testar implementacao interna e por que um e mais fragil" },
+        { "id": "criterio-cobertura", "text": "Criterio para decidir o que vale testar e onde a cobertura de codigo deixa de ser util" },
+        { "id": "mocking-apis", "text": "Quando mockar chamadas de API nos testes e o risco de mocks que nunca falham" }
+      ],
+      "scenarios": [
+        { "id": "teste-quebra-refatoracao", "text": "Todo refactoring quebra testes mesmo sem mudar o comportamento; o time esta perdendo confianca nos testes." },
+        { "id": "sem-testes-codebase-existente", "text": "Uma tela critica nao tem nenhum teste e o time precisa comecar a cobrir sem parar o desenvolvimento." }
+      ],
+      "difficulty": ["pleno", "senior", "especialista"],
+      "questionRange": { "min": 1, "max": 2 }
     },
     {
       "slug": "arquitetura-frontend",
@@ -55,7 +115,18 @@
       "order": 6,
       "maxQuestions": 2,
       "seniorityFloor": "senior",
-      "guidance": "Uma boa resposta demonstra organizacao de pastas, gerencia de estado global, limites de modulo e trade-offs de design."
+      "guidance": "Uma boa resposta demonstra organizacao de pastas, gerencia de estado global, limites de modulo e trade-offs de design.",
+      "angles": [
+        { "id": "organizacao-pastas", "text": "Organizacao de pastas por feature versus por camada e o que guia a escolha" },
+        { "id": "estado-global", "text": "Escolha entre Context API, Redux, Zustand ou React Query e os trade-offs de cada" },
+        { "id": "limites-modulo", "text": "Limites de modulo no frontend, dependencias cruzadas entre features e como enforcar isolamento" }
+      ],
+      "scenarios": [
+        { "id": "app-monolito-incontrolavel", "text": "O app React cresceu para 80 componentes numa pasta so; nenhum dev sabe onde fica cada coisa." },
+        { "id": "estado-global-demais", "text": "Duas features estao compartilhando tanto estado global que uma mudanca numa sempre quebra a outra." }
+      ],
+      "difficulty": ["senior", "especialista", "lideranca"],
+      "questionRange": { "min": 2, "max": 3 }
     }
   ]
 }

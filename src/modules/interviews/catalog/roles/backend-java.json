@@ -1,7 +1,7 @@
 {
   "slug": "backend-java",
   "label": "Backend Java",
-  "version": "1",
+  "version": "2",
   "themes": [
     {
       "slug": "apis",
@@ -10,7 +10,20 @@
       "order": 1,
       "maxQuestions": 2,
       "seniorityFloor": "junior",
-      "guidance": "Uma boa resposta demonstra design de endpoints, injecao de dependencia, camadas controller/service/repository e tratamento de erro."
+      "guidance": "Uma boa resposta demonstra design de endpoints, injecao de dependencia, camadas controller/service/repository e tratamento de erro.",
+      "angles": [
+        { "id": "camadas-spring", "text": "Separacao de responsabilidades entre controller, service e repository no Spring" },
+        { "id": "injecao-dependencia", "text": "Injecao de dependencia e os diferentes escopos de bean" },
+        { "id": "tratamento-erro", "text": "Tratamento centralizado de erros e contrato de resposta consistente" },
+        { "id": "validacao-entrada", "text": "Validacao de entrada com Bean Validation e feedback ao cliente" }
+      ],
+      "scenarios": [
+        { "id": "post-duplicado-timeout", "text": "Um cliente fez um POST de criacao, sofreu timeout e chamou de novo; o sistema criou dois registros. Como voce redesenha o endpoint." },
+        { "id": "excecao-generica", "text": "O time percebeu que erros de banco e erros de negocio chegam ao cliente com o mesmo status 500 e mensagens diferentes em cada endpoint." },
+        { "id": "contrato-quebrado-versao", "text": "O produto pediu um campo obrigatorio novo numa rota ja consumida por tres apps mobile em producao sem atualizacao forcada." }
+      ],
+      "difficulty": ["junior", "pleno", "senior"],
+      "questionRange": { "min": 2, "max": 3 }
     },
     {
       "slug": "banco-de-dados",
@@ -19,7 +32,20 @@
       "order": 2,
       "maxQuestions": 2,
       "seniorityFloor": "junior",
-      "guidance": "Uma boa resposta demonstra modelagem, indices, transacoes, lazy/eager loading e o problema N+1 com JPA/Hibernate."
+      "guidance": "Uma boa resposta demonstra modelagem, indices, transacoes, lazy/eager loading e o problema N+1 com JPA/Hibernate.",
+      "angles": [
+        { "id": "n-mais-um-jpa", "text": "Problema N+1 no Hibernate e as formas de resolver sem prejudicar legibilidade" },
+        { "id": "lazy-eager", "text": "Trade-off entre FetchType.LAZY e EAGER e os erros classicos fora do contexto transacional" },
+        { "id": "transacoes-propagacao", "text": "Propagacao de transacoes no Spring e o que acontece quando uma transacao aninhada lanca excecao" },
+        { "id": "indices-queries", "text": "Criacao de indices, planos de execucao e quando o JPA gera queries inesperadas" }
+      ],
+      "scenarios": [
+        { "id": "lista-lenta-producao", "text": "Uma tela de listagem era rapida em staging e ficou com mais de 3 segundos em producao com o banco cheio; o time pede ajuda." },
+        { "id": "lazy-init-exception", "text": "O desenvolvedor acessa uma colecao lazy fora de uma transacao e explode LazyInitializationException em producao." },
+        { "id": "transacao-parcial", "text": "Um metodo de servico faz duas escritas em sequencia; a segunda falhou e a primeira ficou persistida; como voce corrige." }
+      ],
+      "difficulty": ["junior", "pleno", "senior"],
+      "questionRange": { "min": 2, "max": 3 }
     },
     {
       "slug": "clean-code",
@@ -28,7 +54,18 @@
       "order": 3,
       "maxQuestions": 2,
       "seniorityFloor": "junior",
-      "guidance": "Uma boa resposta demonstra nomes claros, funcoes pequenas, baixo acoplamento e exemplos reais de refatoracao."
+      "guidance": "Uma boa resposta demonstra nomes claros, funcoes pequenas, baixo acoplamento e exemplos reais de refatoracao.",
+      "angles": [
+        { "id": "nomes-e-metodos", "text": "Nomes claros e metodos pequenos com responsabilidade unica em Java" },
+        { "id": "acoplamento-di", "text": "Baixo acoplamento via interfaces e injecao de dependencia no contexto Spring" },
+        { "id": "refatoracao-real", "text": "Refatoracao guiada por legibilidade sem alterar comportamento e com cobertura de testes" }
+      ],
+      "scenarios": [
+        { "id": "service-deus", "text": "Voce entra num service de 600 linhas que faz validacao, logica de negocio, integracao externa e persistencia; por onde comeca." },
+        { "id": "logica-duplicada", "text": "A mesma regra de calculo de desconto esta copiada em tres services diferentes e ja divergiu em dois deles." }
+      ],
+      "difficulty": ["junior", "pleno", "senior"],
+      "questionRange": { "min": 1, "max": 2 }
     },
     {
       "slug": "concorrencia",
@@ -37,7 +74,20 @@
       "order": 4,
       "maxQuestions": 2,
       "seniorityFloor": "pleno",
-      "guidance": "Uma boa resposta demonstra threads, pools, sincronizacao, imutabilidade e comportamento de memoria/garbage collector."
+      "guidance": "Uma boa resposta demonstra threads, pools, sincronizacao, imutabilidade e comportamento de memoria/garbage collector.",
+      "angles": [
+        { "id": "thread-pools", "text": "Configuracao de thread pools no Spring e o que acontece quando o pool satura" },
+        { "id": "sincronizacao", "text": "synchronized versus locks versus atomics e o custo de cada abordagem" },
+        { "id": "imutabilidade", "text": "Imutabilidade como estrategia para seguranca em ambientes concorrentes" },
+        { "id": "gc-pauses", "text": "Pausas de GC, suas causas e impacto em latencia de aplicacoes de alta carga" }
+      ],
+      "scenarios": [
+        { "id": "pool-saturado", "text": "Em pico de trafego, requests comecam a ser rejeitados com erro de pool de threads esgotado; como voce investiga e resolve." },
+        { "id": "race-condition-cache", "text": "Dois requests concorrentes chegam ao mesmo endpoint e ambos fazem a mesma escrita, corrompendo um contador." },
+        { "id": "latencia-gc", "text": "Monitoramento mostra picos de latencia de 2 segundos a cada poucos minutos; suspeita-se do GC; o que voce faz." }
+      ],
+      "difficulty": ["pleno", "senior", "especialista"],
+      "questionRange": { "min": 1, "max": 3 }
     },
     {
       "slug": "arquitetura",
@@ -46,7 +96,19 @@
       "order": 5,
       "maxQuestions": 2,
       "seniorityFloor": "pleno",
-      "guidance": "Uma boa resposta demonstra separacao de responsabilidades, limites de modulo, trade-offs de design e justificativa das decisoes."
+      "guidance": "Uma boa resposta demonstra separacao de responsabilidades, limites de modulo, trade-offs de design e justificativa das decisoes.",
+      "angles": [
+        { "id": "responsabilidades", "text": "Separacao de responsabilidades e limites de modulo em aplicacoes Spring" },
+        { "id": "trade-offs", "text": "Trade-offs de design e justificativa explicita das decisoes arquiteturais" },
+        { "id": "dependencias", "text": "Direcao de dependencias, inversao de controle e isolamento do dominio" }
+      ],
+      "scenarios": [
+        { "id": "modulo-concentrador", "text": "Um service concentra regras de tres dominios diferentes e cada deploy virou risco porque o time tem medo de mexer." },
+        { "id": "decisao-travada", "text": "O time discute ha duas semanas se usa microservicos ou monolito para o novo produto sem conseguir fechar." },
+        { "id": "acoplamento-fornecedor", "text": "Uma mudanca de provedor de pagamentos obrigou a alterar dezenas de classes espalhadas pelo sistema." }
+      ],
+      "difficulty": ["pleno", "senior", "especialista"],
+      "questionRange": { "min": 2, "max": 3 }
     },
     {
       "slug": "system-design",
@@ -55,7 +117,19 @@
       "order": 6,
       "maxQuestions": 2,
       "seniorityFloor": "senior",
-      "guidance": "Uma boa resposta demonstra decomposicao do sistema, trade-offs de escala, identificacao de gargalos e consistencia versus disponibilidade."
+      "guidance": "Uma boa resposta demonstra decomposicao do sistema, trade-offs de escala, identificacao de gargalos e consistencia versus disponibilidade.",
+      "angles": [
+        { "id": "decomposicao", "text": "Decomposicao do sistema em servicos e fluxos de dados" },
+        { "id": "escala-gargalos", "text": "Trade-offs de escala, identificacao de gargalos e estrategias de alivio de carga" },
+        { "id": "consistencia-disponibilidade", "text": "Consistencia versus disponibilidade e as implicacoes praticas para o negocio" }
+      ],
+      "scenarios": [
+        { "id": "pico-trafego", "text": "Um lancamento vai multiplicar o trafego por dez em uma data ja marcada; como voce prepara o sistema." },
+        { "id": "feed-tempo-real", "text": "O produto quer um feed de atividades em tempo real para milhoes de usuarios." },
+        { "id": "saldos-divergentes", "text": "Dois servicos mostram saldos financeiros diferentes para o mesmo usuario ao mesmo tempo." }
+      ],
+      "difficulty": ["senior", "especialista", "lideranca"],
+      "questionRange": { "min": 2, "max": 4 }
     }
   ]
 }

@@ -1,7 +1,7 @@
 {
   "slug": "devops",
   "label": "DevOps",
-  "version": "1",
+  "version": "2",
   "themes": [
     {
       "slug": "ci-cd",
@@ -10,7 +10,19 @@
       "order": 1,
       "maxQuestions": 2,
       "seniorityFloor": "junior",
-      "guidance": "Uma boa resposta demonstra pipelines, etapas de build/test/deploy, estrategias de release e rollback."
+      "guidance": "Uma boa resposta demonstra pipelines, etapas de build/test/deploy, estrategias de release e rollback.",
+      "angles": [
+        { "id": "estagios-pipeline", "text": "Estagios de um pipeline (build, test, lint, deploy) e o que justifica cada gate de qualidade" },
+        { "id": "estrategias-deploy", "text": "Blue-green, canary e rolling deployment: trade-offs de custo, risco e velocidade de rollback" },
+        { "id": "rollback-automatico", "text": "Mecanismos de rollback automatico e como detectar que um deploy precisa ser revertido" },
+        { "id": "flaky-tests", "text": "Flaky tests bloqueando pipeline e a estrategia para lidar sem ignorar falhas reais" }
+      ],
+      "scenarios": [
+        { "id": "deploy-quebrou-prod", "text": "Um deploy foi para producao, 5% dos usuarios comecaram a ver erro 500 e o time precisa reverter agora." },
+        { "id": "teste-flaky-bloqueando", "text": "Um teste flaky esta bloqueando merges ha dois dias; a pressao e para desabilitar o teste; como voce resolve." }
+      ],
+      "difficulty": ["junior", "pleno", "senior"],
+      "questionRange": { "min": 2, "max": 3 }
     },
     {
       "slug": "containers",
@@ -19,7 +31,19 @@
       "order": 2,
       "maxQuestions": 2,
       "seniorityFloor": "junior",
-      "guidance": "Uma boa resposta demonstra imagens, containers, e conceitos de orquestracao como deploy, scaling e health checks."
+      "guidance": "Uma boa resposta demonstra imagens, containers, e conceitos de orquestracao como deploy, scaling e health checks.",
+      "angles": [
+        { "id": "camadas-imagem", "text": "Camadas de imagem Docker, cache de build e estrategias para reduzir tamanho da imagem" },
+        { "id": "healthchecks-restarts", "text": "Liveness versus readiness probes no Kubernetes e o que cada uma garante" },
+        { "id": "resources-limits", "text": "Resource requests e limits em pods e o que acontece quando o limite e atingido" },
+        { "id": "networking-k8s", "text": "Service, Ingress e como o trafego chega ate um pod no Kubernetes" }
+      ],
+      "scenarios": [
+        { "id": "container-crashloop", "text": "Um pod esta em CrashLoopBackOff sem mensagem clara; como voce investiga o que esta acontecendo." },
+        { "id": "imagem-lenta-ci", "text": "A imagem Docker do servico tem 2GB e o build no CI esta demorando 15 minutos; como voce otimiza." }
+      ],
+      "difficulty": ["junior", "pleno", "senior"],
+      "questionRange": { "min": 2, "max": 3 }
     },
     {
       "slug": "infra-as-code",
@@ -28,7 +52,18 @@
       "order": 3,
       "maxQuestions": 2,
       "seniorityFloor": "pleno",
-      "guidance": "Uma boa resposta demonstra provisionamento declarativo, versionamento de infra, idempotencia e ambientes reproduziveis."
+      "guidance": "Uma boa resposta demonstra provisionamento declarativo, versionamento de infra, idempotencia e ambientes reproduziveis.",
+      "angles": [
+        { "id": "idempotencia", "text": "Idempotencia em IaC e o que acontece quando um apply e aplicado duas vezes" },
+        { "id": "drift-infra", "text": "Drift de infra, como detectar e como reconciliar quando alguem mudou um recurso manualmente" },
+        { "id": "segredos-iac", "text": "Gestao de segredos em IaC sem commitar credenciais e integracao com cofres de segredos" }
+      ],
+      "scenarios": [
+        { "id": "terraform-apply-falhou-meio", "text": "Um terraform apply falhou no meio do caminho; parte dos recursos foi criada e parte nao; como voce resolve o estado inconsistente." },
+        { "id": "recurso-alterado-manualmente", "text": "Alguem alterou uma regra de security group diretamente no console da cloud; agora o Terraform quer reverter na proxima execucao." }
+      ],
+      "difficulty": ["pleno", "senior", "especialista"],
+      "questionRange": { "min": 1, "max": 3 }
     },
     {
       "slug": "observabilidade",
@@ -37,7 +72,18 @@
       "order": 4,
       "maxQuestions": 2,
       "seniorityFloor": "pleno",
-      "guidance": "Uma boa resposta demonstra logs, metricas, tracing, alertas e como investigar um incidente."
+      "guidance": "Uma boa resposta demonstra logs, metricas, tracing, alertas e como investigar um incidente.",
+      "angles": [
+        { "id": "logs-metricas-traces", "text": "Os tres pilares de observabilidade e quando cada um e a ferramenta certa para investigar um problema" },
+        { "id": "alerta-fadiga", "text": "Alert fatigue, alertas ruidosos e como construir um sistema de alertas que o time confia" },
+        { "id": "investigacao-incidente", "text": "Processo de investigacao de um incidente: por onde comecar quando voce nao sabe o que esta errado" }
+      ],
+      "scenarios": [
+        { "id": "incidente-sem-logs-uteis", "text": "A taxa de erro subiu 20% em producao; os logs existem mas nao trazem contexto suficiente para identificar a causa raiz." },
+        { "id": "alerta-3am-falso-positivo", "text": "Um alerta acordou o on-call as 3 da manha; depois de investigar por 40 minutos, era um falso positivo de novo." }
+      ],
+      "difficulty": ["pleno", "senior", "especialista"],
+      "questionRange": { "min": 2, "max": 3 }
     },
     {
       "slug": "redes-seguranca",
@@ -46,7 +92,18 @@
       "order": 5,
       "maxQuestions": 2,
       "seniorityFloor": "pleno",
-      "guidance": "Uma boa resposta demonstra segmentacao de rede, gestao de segredos, controle de acesso e superficie de ataque."
+      "guidance": "Uma boa resposta demonstra segmentacao de rede, gestao de segredos, controle de acesso e superficie de ataque.",
+      "angles": [
+        { "id": "segmentacao-rede", "text": "Segmentacao de rede, VPCs, subnets e principio de menor privilegio para comunicacao entre servicos" },
+        { "id": "gestao-segredos", "text": "Ciclo de vida de segredos, rotacao automatica e o que fazer quando uma credencial e exposta" },
+        { "id": "superficie-ataque", "text": "Reducao de superficie de ataque, principio de menor privilegio e hardening de imagens de container" }
+      ],
+      "scenarios": [
+        { "id": "credencial-vazada-github", "text": "Um desenvolvedor commitou uma credencial de banco de dados num repositorio publico; ha 30 minutos que o commit esta la." },
+        { "id": "comunicacao-servicos-segura", "text": "Dois servicos internos precisam se comunicar com seguranca sem adicionar latencia significativa; o time discute as opcoes." }
+      ],
+      "difficulty": ["pleno", "senior", "especialista"],
+      "questionRange": { "min": 1, "max": 3 }
     },
     {
       "slug": "confiabilidade",
@@ -55,7 +112,18 @@
       "order": 6,
       "maxQuestions": 2,
       "seniorityFloor": "senior",
-      "guidance": "Uma boa resposta demonstra SLO/SLI, capacidade, tolerancia a falhas e estrategias de escala."
+      "guidance": "Uma boa resposta demonstra SLO/SLI, capacidade, tolerancia a falhas e estrategias de escala.",
+      "angles": [
+        { "id": "slo-sli-error-budget", "text": "Como definir SLO/SLI significativos para o negocio e o que o error budget permite ou proibe" },
+        { "id": "capacidade-planejamento", "text": "Planejamento de capacidade, projecao de crescimento e o momento certo de escalar antecipado" },
+        { "id": "degradacao-graceful", "text": "Degradacao graceful, circuit breakers e o que mostrar ao usuario quando um servico dependente cai" }
+      ],
+      "scenarios": [
+        { "id": "error-budget-acabando", "text": "Faltam 10 dias no mes e o error budget ja esta 80% consumido; o time de produto quer seguir deployando." },
+        { "id": "servico-ponto-unico-falha", "text": "Um unico servico de autenticacao esta recebendo todo o trafego e comeca a degradar com o crescimento de usuarios." }
+      ],
+      "difficulty": ["senior", "especialista", "lideranca"],
+      "questionRange": { "min": 2, "max": 4 }
     }
   ]
 }
