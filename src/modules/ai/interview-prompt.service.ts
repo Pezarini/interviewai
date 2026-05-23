@@ -6,6 +6,7 @@ import {
   ResumeContext,
   SessionInterviewType,
 } from './ai.types';
+import { FollowUpStrategy } from '../interviews/plan/interview-plan.types';
 import { PromptLoaderService } from './prompt-loader.service';
 
 interface BuildTurnPromptInput {
@@ -124,28 +125,43 @@ export class InterviewPromptService {
         `- Explore this topic specifically through this angle: "${directive.selectedAngle.text}". Frame your question and follow-ups around this perspective — do not drift to other facets of the topic.`,
       );
     }
+    if (directive.selectedScenario) {
+      lines.push(
+        `- Anchor the question in this real situation: "${directive.selectedScenario.text}". The question must feel like it's happening to a real engineer — do NOT invent a different scenario.`,
+      );
+    }
+    if (directive.targetSeniorityLevel) {
+      lines.push(
+        `- Pitch the question at ${directive.targetSeniorityLevel} level. ${directive.interviewerRegister.expectation}`,
+      );
+    }
+    lines.push(`- Interviewer voice: ${directive.interviewerRegister.tone}`);
     lines.push(
       `- This is question ${directive.questionNumber} of at most ${directive.maxQuestions} in this topic.`,
     );
-
-    if (directive.isOpeningInterview) {
-      lines.push(
-        '- This is the very first question. Open the interview briefly and naturally, then ask the question.',
-      );
-    } else if (directive.isOpeningTopic) {
-      lines.push(
-        `- This is a new topic. Make a short, natural transition into "${directive.topicLabel}", then ask the question.`,
-      );
-    }
 
     if (directive.isClosing) {
       lines.push(
         '- The interview ends now. Do NOT ask a new question. Briefly acknowledge the previous answer and give one short closing sentence.',
       );
-    } else if (directive.isLastQuestionOfTopic) {
+    } else if (directive.isOpeningInterview) {
+      lines.push(
+        '- This is the very first question of the whole interview. Open briefly and naturally, then ask ONE focused question combining the angle and the scenario above. Do not probe — let the candidate respond.',
+      );
+    } else if (directive.isOpeningTopic) {
+      lines.push(
+        `- This is the OPENING of "${directive.topicLabel}". Make a short, natural transition, then ask ONE focused question combining the angle and the scenario above. Do not probe yet — let the candidate respond. The single follow-up will come after.`,
+      );
+    } else if (directive.followUpStrategy) {
+      lines.push(
+        `- This is the SINGLE follow-up of "${directive.topicLabel}" — ${describeFollowUpStrategy(directive.followUpStrategy)}. Stay within the angle. Ask ONE complementary question only.`,
+      );
+    }
+
+    if (!directive.isClosing && directive.isLastQuestionOfTopic) {
       if (directive.nextTopicLabel) {
         lines.push(
-          `- After the candidate answers this question, the backend will switch to "${directive.nextTopicLabel}". Do NOT ask another question about "${directive.topicLabel}" after this turn.`,
+          `- After the candidate answers this question, the backend will switch to "${directive.nextTopicLabel}". Do NOT chain another follow-up on "${directive.topicLabel}".`,
         );
       } else {
         lines.push(
@@ -271,5 +287,22 @@ export class InterviewPromptService {
       `Summary: ${resumeContext.summary}`,
       `Structured profile: ${JSON.stringify(resumeContext.structuredData)}`,
     ].join('\n');
+  }
+}
+
+function describeFollowUpStrategy(strategy: FollowUpStrategy): string {
+  switch (strategy) {
+    case 'probe_trade_off':
+      return 'force the candidate to name a trade-off they accepted and the alternative they rejected';
+    case 'probe_real_example':
+      return 'ask for a real past situation tied to this angle, with what they personally did and what changed';
+    case 'probe_failure_mode':
+      return 'ask what fails first — what breaks under load, concurrency, partial failure, or unexpected input';
+    case 'probe_edge_case':
+      return "ask about an edge case the naive solution misses — and how they'd detect it";
+    case 'probe_debugging':
+      return "ask how they would debug or investigate this in production — what they'd check first and what signals matter";
+    case 'probe_decision_criteria':
+      return "ask what criteria they'd use to choose between two reasonable approaches in this angle";
   }
 }

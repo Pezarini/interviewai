@@ -1,3 +1,6 @@
+import { Seniority } from '../interviews/catalog/catalog.types';
+import { FollowUpStrategy } from '../interviews/plan/interview-plan.types';
+
 export type SessionInterviewType = 'BEHAVIORAL' | 'TECHNICAL' | 'CULTURAL';
 
 export interface InterviewPromptTurn {
@@ -41,25 +44,25 @@ export interface GeneratedInterviewTurn {
   source: 'llm' | 'fallback';
 }
 
-/**
- * The per-turn instruction the backend hands to the LLM. The LLM must obey it:
- * it controls which topic, which question number, and whether the interview is
- * closing. The LLM never decides topic switches or when to finish.
- */
+export interface InterviewerRegister {
+  tone: string;
+  expectation: string;
+}
+
 export interface InterviewDirective {
   topicSlug: string;
   topicLabel: string;
   topicGuidance: string;
   selectedAngle: { id: string; text: string } | null;
+  selectedScenario: { id: string; text: string } | null;
+  targetSeniorityLevel: Seniority | null;
+  followUpStrategy: FollowUpStrategy | null;
+  interviewerRegister: InterviewerRegister;
   questionNumber: number;
   maxQuestions: number;
-  /** True for the very first question of the whole session. */
   isOpeningInterview: boolean;
-  /** True for the first question of the current topic. */
   isOpeningTopic: boolean;
-  /** True when no further question may be asked on this topic after this turn. */
   isLastQuestionOfTopic: boolean;
-  /** True when the interview ends after evaluating the previous answer. */
   isClosing: boolean;
   nextTopicLabel: string | null;
   previousQuestion: string | null;
@@ -69,13 +72,11 @@ export interface InterviewDirective {
 
 export type FeedbackPriority = 'high' | 'medium' | 'low';
 
-/** An observed strength — always tied to concrete evidence from the transcript. */
 export interface FeedbackStrength {
   title: string;
   evidence: string;
 }
 
-/** A coaching diagnosis: what happened, why it matters, how to fix it. */
 export interface FeedbackGrowthArea {
   title: string;
   whatHappened: string;
@@ -84,7 +85,6 @@ export interface FeedbackGrowthArea {
   priority: FeedbackPriority;
 }
 
-/** Per-theme readout. `score` is deterministic; `verdict` is written by the LLM. */
 export interface FeedbackThemeBreakdown {
   theme: string;
   score: number;
@@ -107,11 +107,6 @@ export interface FeedbackDimensions {
   technicalDepth: number;
 }
 
-/**
- * The qualitative half of the feedback — everything the LLM is allowed to
- * write. Every numeric score (overall, dimensions, per-theme) is computed
- * deterministically by the backend and never comes from the LLM.
- */
 export interface FeedbackQualitative {
   headline: string;
   senioritySignal: FeedbackSenioritySignal;
@@ -122,10 +117,6 @@ export interface FeedbackQualitative {
   closingNote: string;
 }
 
-/**
- * The full structured post-interview feedback report. Persisted on
- * `interview_feedbacks.report` and sent to the client as `session.feedback`.
- */
 export interface InterviewFeedbackReport {
   overallScore: number;
   scoreBand: string;
@@ -139,5 +130,4 @@ export interface InterviewFeedbackReport {
   closingNote: string;
 }
 
-/** @deprecated Kept as an alias during the migration — use InterviewFeedbackReport. */
 export type GeneratedFeedback = InterviewFeedbackReport;

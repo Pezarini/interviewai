@@ -1,7 +1,9 @@
+import { SessionInterviewType } from '../../ai/ai.types';
 import { InterviewPlan } from './interview-plan.types';
 import {
   advancePlanAfterAnswer,
   buildDirective,
+  DirectiveContext,
   getCurrentTopic,
   isInterviewFinished,
   registerQuestionAsked,
@@ -21,6 +23,19 @@ function makePlan(topicCount: number, maxQuestions = 2): InterviewPlan {
       questionsAsked: 0,
       covered: false,
     })),
+  };
+}
+
+function ctx(
+  overrides: Partial<DirectiveContext> = {},
+  interviewType: SessionInterviewType = 'TECHNICAL',
+): DirectiveContext {
+  return {
+    previousQuestion: null,
+    previousAnswer: null,
+    coveredSummaries: [],
+    interviewType,
+    ...overrides,
   };
 }
 
@@ -73,11 +88,7 @@ describe('topic-progression', () => {
 
   describe('buildDirective', () => {
     it('marks the very first question as the opening of the interview', () => {
-      const directive = buildDirective(makePlan(2), {
-        previousQuestion: null,
-        previousAnswer: null,
-        coveredSummaries: [],
-      });
+      const directive = buildDirective(makePlan(2), ctx());
 
       expect(directive.isOpeningInterview).toBe(true);
       expect(directive.isOpeningTopic).toBe(true);
@@ -87,29 +98,24 @@ describe('topic-progression', () => {
     });
 
     it('is null when the current topic has no selected angle', () => {
-      const directive = buildDirective(makePlan(2), {
-        previousQuestion: null,
-        previousAnswer: null,
-        coveredSummaries: [],
-      });
+      const directive = buildDirective(makePlan(2), ctx());
 
       expect(directive.selectedAngle).toBeNull();
+      expect(directive.selectedScenario).toBeNull();
+      expect(directive.targetSeniorityLevel).toBeNull();
     });
 
-    it('propagates the selected angle of the current topic', () => {
+    it('propagates the selected angle and scenario of the current topic', () => {
       const plan = makePlan(2);
       plan.topics[0].selectedAngle = { id: 'idempotencia', text: 'Idempotência e retries' };
+      plan.topics[0].selectedScenario = { id: 'retry-duplicado', text: 'Cliente disparou retry e gerou duplicata.' };
+      plan.topics[0].targetSeniorityLevel = 'senior';
 
-      const directive = buildDirective(plan, {
-        previousQuestion: null,
-        previousAnswer: null,
-        coveredSummaries: [],
-      });
+      const directive = buildDirective(plan, ctx());
 
-      expect(directive.selectedAngle).toEqual({
-        id: 'idempotencia',
-        text: 'Idempotência e retries',
-      });
+      expect(directive.selectedAngle).toEqual({ id: 'idempotencia', text: 'Idempotência e retries' });
+      expect(directive.selectedScenario).toEqual({ id: 'retry-duplicado', text: 'Cliente disparou retry e gerou duplicata.' });
+      expect(directive.targetSeniorityLevel).toBe('senior');
     });
 
     it('produces a closing directive when the plan is completed', () => {
@@ -117,38 +123,69 @@ describe('topic-progression', () => {
       plan.status = 'COMPLETED';
       plan.currentTopicIndex = 1;
 
-      const directive = buildDirective(plan, {
-        previousQuestion: 'q',
-        previousAnswer: 'a',
-        coveredSummaries: [],
-      });
+      const directive = buildDirective(plan, ctx({ previousQuestion: 'q', previousAnswer: 'a' }));
 
       expect(directive.isClosing).toBe(true);
       expect(directive.nextTopicLabel).toBeNull();
+      expect(directive.followUpStrategy).toBeNull();
+    });
+
+    it('exposes followUpStrategy only on Q2 (the single follow-up of the topic)', () => {
+      const plan = makePlan(2);
+      plan.topics[0].followUpStrategy = 'probe_trade_off';
+
+      // Q1 — opening of the topic, no follow-up strategy.
+      const q1 = buildDirective(plan, ctx());
+      expect(q1.isOpeningTopic).toBe(true);
+      expect(q1.followUpStrategy).toBeNull();
+
+      // Q2 — single follow-up, strategy surfaces from the plan.
+      const planAtQ2 = { ...plan, topics: plan.topics.map((t, i) => i === 0 ? { ...t, questionsAsked: 1 } : t) };
+      const q2 = buildDirective(planAtQ2, ctx({ previousQuestion: 'q', previousAnswer: 'a' }));
+      expect(q2.isOpeningTopic).toBe(false);
+      expect(q2.isLastQuestionOfTopic).toBe(true);
+      expect(q2.followUpStrategy).toBe('probe_trade_off');
+    });
+
+    it('derives interviewerRegister from interviewType and targetSeniorityLevel', () => {
+      const plan = makePlan(1);
+      plan.topics[0].targetSeniorityLevel = 'senior';
+
+      const technical = buildDirective(plan, ctx({}, 'TECHNICAL'));
+      expect(technical.interviewerRegister.tone).toMatch(/technical interviewer/i);
+      expect(technical.interviewerRegister.expectation).toMatch(/trade-offs|ownership/i);
+
+      const behavioral = buildDirective(plan, ctx({}, 'BEHAVIORAL'));
+      expect(behavioral.interviewerRegister.tone).toMatch(/hiring manager/i);
+
+      const cultural = buildDirective(plan, ctx({}, 'CULTURAL'));
+      expect(cultural.interviewerRegister.tone).toMatch(/cultural/i);
+    });
+
+    it('calibrates expectation differently for junior vs senior', () => {
+      const plan = makePlan(1);
+
+      plan.topics[0].targetSeniorityLevel = 'junior';
+      const junior = buildDirective(plan, ctx({}, 'TECHNICAL'));
+
+      plan.topics[0].targetSeniorityLevel = 'senior';
+      const senior = buildDirective(plan, ctx({}, 'TECHNICAL'));
+
+      expect(junior.interviewerRegister.expectation).not.toBe(senior.interviewerRegister.expectation);
     });
   });
 
   it('never asks more than maxQuestions per topic (the Redis rabbit-hole is impossible)', () => {
     let plan = makePlan(3, 2);
 
-    // startSession: ask the first question.
-    let directive = buildDirective(plan, {
-      previousQuestion: null,
-      previousAnswer: null,
-      coveredSummaries: [],
-    });
+    let directive = buildDirective(plan, ctx());
     expect(directive.isOpeningInterview).toBe(true);
     plan = registerQuestionAsked(plan);
     let totalAsked = 1;
 
-    // submitAnswer loop.
     for (let guard = 0; guard < 50; guard += 1) {
       plan = advancePlanAfterAnswer(plan);
-      directive = buildDirective(plan, {
-        previousQuestion: 'q',
-        previousAnswer: 'a',
-        coveredSummaries: [],
-      });
+      directive = buildDirective(plan, ctx({ previousQuestion: 'q', previousAnswer: 'a' }));
 
       if (plan.status === 'COMPLETED') {
         expect(directive.isClosing).toBe(true);
@@ -168,16 +205,12 @@ describe('topic-progression', () => {
 
   it('switches topic after the cap instead of staying on the same one', () => {
     let plan = makePlan(2, 2);
-    plan = registerQuestionAsked(plan); // q1 of topic 0
-    plan = advancePlanAfterAnswer(plan); // answered q1 -> still topic 0
-    plan = registerQuestionAsked(plan); // q2 of topic 0
-    plan = advancePlanAfterAnswer(plan); // answered q2 -> topic 0 covered, switch
+    plan = registerQuestionAsked(plan);
+    plan = advancePlanAfterAnswer(plan);
+    plan = registerQuestionAsked(plan);
+    plan = advancePlanAfterAnswer(plan);
 
-    const directive = buildDirective(plan, {
-      previousQuestion: 'q',
-      previousAnswer: 'a',
-      coveredSummaries: [],
-    });
+    const directive = buildDirective(plan, ctx({ previousQuestion: 'q', previousAnswer: 'a' }));
 
     expect(getCurrentTopic(plan)?.slug).toBe('t1');
     expect(directive.topicSlug).toBe('t1');

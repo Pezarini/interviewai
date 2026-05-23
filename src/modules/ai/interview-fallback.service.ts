@@ -107,17 +107,22 @@ export class InterviewFallbackService {
     directive: InterviewDirective,
   ): string {
     const topic = directive.topicLabel || 'o tema atual';
+    const scenario = directive.selectedScenario?.text;
 
     if (directive.isClosing) {
       return 'Obrigado pelas respostas. Vamos encerrar a entrevista por aqui e consolidar o seu feedback.';
     }
 
     if (directive.isOpeningInterview) {
-      return `Vamos comecar. Para abrir, me conte sobre a sua experiencia pratica com ${topic}.`;
+      return scenario
+        ? `Vamos comecar. ${scenario} Como voce abordaria isso?`
+        : `Vamos comecar. Para abrir, me conte sobre a sua experiencia pratica com ${topic}.`;
     }
 
     if (directive.isOpeningTopic) {
-      return `Agora vamos falar sobre ${topic}. Me conte como voce costuma lidar com isso no seu dia a dia.`;
+      return scenario
+        ? `Agora vamos falar sobre ${topic}. ${scenario} Como voce abordaria?`
+        : `Agora vamos falar sobre ${topic}. Me conte como voce costuma lidar com isso no seu dia a dia.`;
     }
 
     if (directive.previousAnswer && this.isVagueAnswer(directive.previousAnswer)) {

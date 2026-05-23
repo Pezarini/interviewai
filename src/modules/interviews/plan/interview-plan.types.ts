@@ -1,4 +1,14 @@
+import { Seniority } from '../catalog/catalog.types';
+
 export type InterviewPlanStatus = 'IN_PROGRESS' | 'COMPLETED';
+
+export type FollowUpStrategy =
+  | 'probe_trade_off'
+  | 'probe_real_example'
+  | 'probe_failure_mode'
+  | 'probe_edge_case'
+  | 'probe_debugging'
+  | 'probe_decision_criteria';
 
 export interface InterviewPlanTopic {
   slug: string;
@@ -8,13 +18,11 @@ export interface InterviewPlanTopic {
   questionsAsked: number;
   covered: boolean;
   selectedAngle?: { id: string; text: string };
+  selectedScenario?: { id: string; text: string };
+  targetSeniorityLevel?: Seniority;
+  followUpStrategy?: FollowUpStrategy;
 }
 
-/**
- * The full backend-owned interview plan. Persisted as JSONB on
- * `interview_sessions.plan`. The LLM never sees this object directly — only the
- * derived `InterviewDirective` for the current turn.
- */
 export interface InterviewPlan {
   roleSlug: string;
   catalogVersion: string;

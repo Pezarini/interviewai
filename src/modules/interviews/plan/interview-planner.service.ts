@@ -1,15 +1,16 @@
 import { Injectable } from '@nestjs/common';
+import { Seniority } from '../catalog/catalog.types';
 import { RoleCatalogService } from '../catalog/role-catalog.service';
-import { selectAngle } from './angle-selection';
+import {
+  selectAngle,
+  selectFollowUpStrategy,
+  selectScenario,
+  selectTargetSeniorityLevel,
+} from './angle-selection';
 import { InterviewPlan } from './interview-plan.types';
 
-/**
- * Builds the topic plan for a new interview session. Fully deterministic —
- * no LLM call. The plan = every theme the candidate's seniority is eligible
- * for, ordered by `order`. Each topic also gets one angle, picked
- * deterministically from `seed` so different sessions explore the role
- * through different perspectives.
- */
+const BREADTH_FIRST_MAX_QUESTIONS_PER_TOPIC = 2;
+
 @Injectable()
 export class InterviewPlannerService {
   constructor(private readonly catalog: RoleCatalogService) {}
@@ -35,16 +36,31 @@ export class InterviewPlannerService {
       currentTopicIndex: 0,
       topics: themes.map((theme) => {
         const angle = selectAngle(seed, theme.slug, theme.angles);
+        const scenario = selectScenario(seed, theme.slug, theme.scenarios);
+        const followUpStrategy = selectFollowUpStrategy(seed, theme.slug);
+        const targetSeniorityLevel = selectTargetSeniorityLevel(
+          seniority as Seniority,
+          theme.difficulty,
+        );
+
         return {
           slug: theme.slug,
           label: theme.label,
           guidance: theme.guidance,
-          maxQuestions: theme.maxQuestions,
+          maxQuestions: Math.min(
+            theme.maxQuestions,
+            BREADTH_FIRST_MAX_QUESTIONS_PER_TOPIC,
+          ),
           questionsAsked: 0,
           covered: false,
           ...(angle && {
             selectedAngle: { id: angle.id, text: angle.text },
           }),
+          ...(scenario && {
+            selectedScenario: { id: scenario.id, text: scenario.text },
+          }),
+          ...(targetSeniorityLevel && { targetSeniorityLevel }),
+          followUpStrategy,
         };
       }),
     };

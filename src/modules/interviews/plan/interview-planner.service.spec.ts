@@ -92,4 +92,69 @@ describe('InterviewPlannerService', () => {
 
     expect(firstTopicAngles.size).toBeGreaterThan(1);
   });
+
+  it('caps maxQuestions at the breadth-first ceiling of 2 per topic', () => {
+    const plan = planner.buildPlan('backend-node', 'senior', 'seed-1');
+
+    plan.topics.forEach((topic) => {
+      expect(topic.maxQuestions).toBeLessThanOrEqual(2);
+      expect(topic.maxQuestions).toBeGreaterThanOrEqual(1);
+    });
+  });
+
+  it('selects a valid scenario for every v2 topic', () => {
+    const plan = planner.buildPlan('backend-node', 'senior', 'seed-1');
+
+    plan.topics.forEach((topic) => {
+      expect(topic.selectedScenario).toBeDefined();
+      const theme = catalog
+        .getRole('backend-node')
+        .themes.find((t) => t.slug === topic.slug);
+      const scenarioIds = theme?.scenarios?.map((s) => s.id) ?? [];
+      expect(scenarioIds).toContain(topic.selectedScenario!.id);
+    });
+  });
+
+  it('selects a follow-up strategy for every topic', () => {
+    const plan = planner.buildPlan('backend-node', 'senior', 'seed-1');
+
+    plan.topics.forEach((topic) => {
+      expect(topic.followUpStrategy).toBeDefined();
+    });
+  });
+
+  it('selects a target seniority level clamped to candidate seniority', () => {
+    const juniorPlan = planner.buildPlan('backend-node', 'junior', 'seed-1');
+    juniorPlan.topics.forEach((topic) => {
+      expect(topic.targetSeniorityLevel).toBeDefined();
+    });
+
+    const seniorPlan = planner.buildPlan('backend-node', 'senior', 'seed-1');
+    const apisTopicSenior = seniorPlan.topics.find((t) => t.slug === 'apis');
+    expect(apisTopicSenior?.targetSeniorityLevel).toBe('senior');
+
+    const apisTopicJunior = juniorPlan.topics.find((t) => t.slug === 'apis');
+    expect(apisTopicJunior?.targetSeniorityLevel).toBe('junior');
+  });
+
+  it('varies scenarios and follow-up strategies across different seeds', () => {
+    const seeds = ['s1', 's2', 's3', 's4', 's5', 's6', 's7', 's8'];
+    const firstTopicScenarios = new Set(
+      seeds.map(
+        (seed) =>
+          planner.buildPlan('backend-node', 'senior', seed).topics[0]
+            .selectedScenario?.id,
+      ),
+    );
+    const firstTopicStrategies = new Set(
+      seeds.map(
+        (seed) =>
+          planner.buildPlan('backend-node', 'senior', seed).topics[0]
+            .followUpStrategy,
+      ),
+    );
+
+    expect(firstTopicScenarios.size).toBeGreaterThan(1);
+    expect(firstTopicStrategies.size).toBeGreaterThan(1);
+  });
 });

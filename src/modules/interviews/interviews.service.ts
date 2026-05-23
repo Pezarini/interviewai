@@ -201,6 +201,7 @@ export class InterviewsService {
         previousQuestion: null,
         previousAnswer: null,
         coveredSummaries: [],
+        interviewType: session.interviewType,
       });
 
       const generatedTurn = await this.aiService.runInterviewTurn(
@@ -266,6 +267,7 @@ export class InterviewsService {
       previousQuestion: currentTurn.question,
       previousAnswer: answer,
       coveredSummaries,
+      interviewType: session.interviewType,
     });
 
     const generatedTurn = await this.aiService.runInterviewTurn(

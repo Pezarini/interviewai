@@ -1,10 +1,11 @@
-import { ThemeAngle } from '../catalog/catalog.types';
+import {
+  Seniority,
+  SENIORITY_RANK,
+  ThemeAngle,
+  ThemeScenario,
+} from '../catalog/catalog.types';
+import { FollowUpStrategy } from './interview-plan.types';
 
-/**
- * Deterministic angle selection. Given a stable session seed and a theme slug,
- * always picks the same angle — but different seeds spread across the available
- * angles. No `Math.random`: variability comes from the seed, not from chance.
- */
 export function selectAngle(
   seed: string,
   themeSlug: string,
@@ -17,7 +18,53 @@ export function selectAngle(
   return angles[index];
 }
 
-/** FNV-1a 32-bit hash — deterministic, dependency-free, well-distributed. */
+export function selectScenario(
+  seed: string,
+  themeSlug: string,
+  scenarios: ThemeScenario[] | undefined,
+): ThemeScenario | undefined {
+  if (!scenarios || scenarios.length === 0) {
+    return undefined;
+  }
+  const index = hash32(`${seed}:${themeSlug}:scenario`) % scenarios.length;
+  return scenarios[index];
+}
+
+export const FOLLOW_UP_STRATEGY_POOL: FollowUpStrategy[] = [
+  'probe_trade_off',
+  'probe_real_example',
+  'probe_failure_mode',
+  'probe_edge_case',
+  'probe_debugging',
+  'probe_decision_criteria',
+];
+
+export function selectFollowUpStrategy(
+  seed: string,
+  themeSlug: string,
+): FollowUpStrategy {
+  const index =
+    hash32(`${seed}:${themeSlug}:followup`) % FOLLOW_UP_STRATEGY_POOL.length;
+  return FOLLOW_UP_STRATEGY_POOL[index];
+}
+
+export function selectTargetSeniorityLevel(
+  candidateSeniority: Seniority,
+  themeDifficulty: Seniority[] | undefined,
+): Seniority | undefined {
+  if (!themeDifficulty || themeDifficulty.length === 0) {
+    return undefined;
+  }
+  const candidateRank = SENIORITY_RANK[candidateSeniority];
+  const sortedDesc = [...themeDifficulty].sort(
+    (a, b) => SENIORITY_RANK[b] - SENIORITY_RANK[a],
+  );
+  return (
+    sortedDesc.find((level) => SENIORITY_RANK[level] <= candidateRank) ??
+    sortedDesc[sortedDesc.length - 1]
+  );
+}
+
 function hash32(input: string): number {
   let hash = 0x811c9dc5;
   for (let i = 0; i < input.length; i++) {
