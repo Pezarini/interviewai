@@ -1,4 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CreateOnboardingDto } from './onboarding.dto';
 
@@ -23,13 +24,17 @@ export class OnboardingService {
     });
 
     const profileData = {
-      professionalArea: data.professional_area,
-      currentPosition: data.current_position,
-      role: data.role,
+      professionalArea: data.professional_area ?? 'tecnologia',
+      currentPosition: data.current_position ?? '',
+      role: data.role ?? null,
       seniority: data.seniority,
       interviewType: data.interview_type,
-      interviewLanguage: data.interview_language,
+      interviewLanguage: data.interview_language ?? 'pt',
       objective: data.objective,
+      preferences:
+        data.preferences === undefined
+          ? Prisma.DbNull
+          : (data.preferences as Prisma.InputJsonValue),
     };
 
     if (existingProfile) {

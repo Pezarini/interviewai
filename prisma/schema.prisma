@@ -22,13 +22,14 @@ model UserProfile {
   id                String   @id @default(uuid())
   userId            String   @unique @map("user_id")
   user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  professionalArea  String   @map("professional_area")
-  currentPosition   String   @map("current_position")
+  professionalArea  String?  @map("professional_area")
+  currentPosition   String?  @map("current_position")
   role              String?
   seniority         String
   interviewType     String   @map("interview_type")
-  interviewLanguage String   @map("interview_language")
+  interviewLanguage String?  @map("interview_language")
   objective         String
+  preferences       Json?
   createdAt         DateTime @default(now()) @map("created_at")
   updatedAt         DateTime @updatedAt @map("updated_at")
 

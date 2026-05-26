@@ -1,7 +1,8 @@
 import {
   IsString,
-  IsNotEmpty,
   IsIn,
+  IsOptional,
+  IsObject,
   MaxLength,
   MinLength,
 } from 'class-validator';
@@ -35,8 +36,8 @@ export type InterviewLanguage = 'pt' | 'en' | 'es';
 export type InterviewObjective = 'vaga_real' | 'treino' | 'evolucao';
 
 export class CreateOnboardingDto {
+  @IsOptional()
   @IsString()
-  @IsNotEmpty()
   @IsIn([
     'tecnologia',
     'saude',
@@ -50,36 +51,37 @@ export class CreateOnboardingDto {
     'design',
     'outro',
   ])
-  professional_area: ProfessionalArea;
+  professional_area?: ProfessionalArea;
 
+  @IsOptional()
   @IsString()
-  @IsNotEmpty()
-  @MinLength(2)
+  @MinLength(0)
   @MaxLength(100)
-  current_position: string;
+  current_position?: string;
 
+  @IsOptional()
   @IsString()
-  @IsNotEmpty()
   @IsIn(ROLE_SLUGS)
-  role: RoleSlug;
+  role?: RoleSlug;
 
   @IsString()
-  @IsNotEmpty()
   @IsIn(['junior', 'pleno', 'senior', 'especialista', 'lideranca'])
   seniority: Seniority;
 
   @IsString()
-  @IsNotEmpty()
   @IsIn(['tecnica', 'comportamental', 'ambas'])
   interview_type: InterviewType;
 
+  @IsOptional()
   @IsString()
-  @IsNotEmpty()
   @IsIn(['pt', 'en', 'es'])
-  interview_language: InterviewLanguage;
+  interview_language?: InterviewLanguage;
 
   @IsString()
-  @IsNotEmpty()
   @IsIn(['vaga_real', 'treino', 'evolucao'])
   objective: InterviewObjective;
+
+  @IsOptional()
+  @IsObject()
+  preferences?: Record<string, unknown>;
 }
