@@ -1,18 +1,22 @@
-import { IsEmail, IsString, MinLength } from 'class-validator';
+import { IsEmail, IsString, MinLength, MaxLength } from 'class-validator';
 
 export class SignUpDto {
   @IsEmail()
-  email: string;
+  @MaxLength(254)
+  email!: string;
 
   @IsString()
   @MinLength(6)
-  password: string;
+  @MaxLength(128)
+  password!: string;
 }
 
 export class SignInDto {
   @IsEmail()
-  email: string;
+  @MaxLength(254)
+  email!: string;
 
   @IsString()
-  password: string;
+  @MaxLength(128)
+  password!: string;
 }
