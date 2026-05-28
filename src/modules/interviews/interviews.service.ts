@@ -26,6 +26,8 @@ import {
 type SessionStatus = 'IN_PROGRESS' | 'COMPLETED';
 type SessionMode = 'TEXT';
 
+const MAX_TURNS_PER_SESSION = 20;
+
 interface InterviewTurnRecord {
   id: string;
   sessionId: string;
@@ -283,7 +285,15 @@ export class InterviewsService {
       (turn) => turn.id === currentTurn.id,
     );
 
-    if (advancedPlan.status === 'COMPLETED') {
+    const reachedMaxTurns =
+      refreshedSession.turns.length >= MAX_TURNS_PER_SESSION;
+
+    if (advancedPlan.status === 'COMPLETED' || reachedMaxTurns) {
+      // Defensive cap: if the plan didn't naturally finish, force-complete so
+      // a buggy progression cannot grow the session indefinitely.
+      if (reachedMaxTurns) {
+        advancedPlan.status = 'COMPLETED';
+      }
       await this.persistPlan(sessionId, advancedPlan);
       const resumeContext = await this.resumeService.getResumeContext(userId);
       const completed = await this.completeSession(
@@ -295,6 +305,7 @@ export class InterviewsService {
       return {
         ...completed,
         lastTurnEvaluation,
+        reachedMaxTurns,
       };
     }
 
