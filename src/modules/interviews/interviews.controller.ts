@@ -6,6 +6,7 @@ import {
   Post,
   UseGuards,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { CurrentUser } from '../../common/decorators/user.decorator';
 import { NextAuthGuard } from '../../common/guards/next-auth.guard';
 import { CreateInterviewDto } from './dto/create-interview.dto';
@@ -23,6 +24,7 @@ export class InterviewsController {
   }
 
   @Post()
+  @Throttle({ default: { ttl: 300_000, limit: 5 } })
   async createInterview(
     @CurrentUser() user: { id: string },
     @Body() body: CreateInterviewDto,
@@ -48,6 +50,7 @@ export class InterviewsController {
   }
 
   @Post(':id/start')
+  @Throttle({ default: { ttl: 60_000, limit: 10 } })
   async startInterview(
     @CurrentUser() user: { id: string },
     @Param('id') id: string,
@@ -56,6 +59,7 @@ export class InterviewsController {
   }
 
   @Post(':id/answer')
+  @Throttle({ default: { ttl: 60_000, limit: 30 } })
   async submitAnswer(
     @CurrentUser() user: { id: string },
     @Param('id') id: string,
@@ -65,6 +69,7 @@ export class InterviewsController {
   }
 
   @Post(':id/finish')
+  @Throttle({ default: { ttl: 60_000, limit: 5 } })
   async finishInterview(
     @CurrentUser() user: { id: string },
     @Param('id') id: string,

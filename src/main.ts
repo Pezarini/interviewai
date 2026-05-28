@@ -1,9 +1,14 @@
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
+import { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+
+  // Trust the first proxy in front of the app (Render/Vercel) so req.ip
+  // reflects the real client address instead of the load balancer.
+  app.set('trust proxy', 1);
 
   // Enable CORS
   app.enableCors({

@@ -7,6 +7,7 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
+import { Throttle } from '@nestjs/throttler';
 import { memoryStorage } from 'multer';
 import { CurrentUser } from '../../common/decorators/user.decorator';
 import { NextAuthGuard } from '../../common/guards/next-auth.guard';
@@ -23,6 +24,7 @@ export class ResumeController {
   }
 
   @Post('upload')
+  @Throttle({ default: { ttl: 600_000, limit: 3 } })
   @UseInterceptors(
     FileInterceptor('file', {
       storage: memoryStorage(),
