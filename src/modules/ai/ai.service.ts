@@ -37,6 +37,12 @@ const SENIORITY_LABELS: Record<string, string> = {
   lideranca: 'Liderança',
 };
 
+const MAX_TOKENS = {
+  TURN: 800,
+  FEEDBACK: 2000,
+  RESUME: 1500,
+} as const;
+
 @Injectable()
 export class AiService {
   private readonly logger = new Logger(AiService.name);
@@ -87,6 +93,7 @@ export class AiService {
       systemPrompt,
       userPrompt,
       temperature: 0.55,
+      maxTokens: MAX_TOKENS.TURN,
     });
 
     if (!content) {
@@ -201,6 +208,7 @@ export class AiService {
       systemPrompt,
       userPrompt,
       temperature: 0.4,
+      maxTokens: MAX_TOKENS.FEEDBACK,
     });
 
     if (!content) {
@@ -325,6 +333,7 @@ export class AiService {
         'You are an expert at converting resumes into concise structured hiring context.',
       userPrompt: prompt,
       temperature: 0.2,
+      maxTokens: MAX_TOKENS.RESUME,
     });
 
     if (!content) {

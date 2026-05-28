@@ -6,6 +6,7 @@ interface RequestJsonInput {
   apiKey: string;
   model: string;
   temperature?: number;
+  maxTokens: number;
 }
 
 @Injectable()
@@ -21,6 +22,7 @@ export class InterviewLlmService {
         body: JSON.stringify({
           model: input.model,
           temperature: input.temperature ?? 0.5,
+          max_tokens: input.maxTokens,
           response_format: { type: 'json_object' },
           messages: [
             {
