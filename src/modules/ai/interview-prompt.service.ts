@@ -8,6 +8,7 @@ import {
 } from './ai.types';
 import { FollowUpStrategy } from '../interviews/plan/interview-plan.types';
 import { PromptLoaderService } from './prompt-loader.service';
+import { isLowSignalAnswer } from './answer-signal';
 
 interface BuildTurnPromptInput {
   profile: UserProfile;
@@ -146,7 +147,7 @@ export class InterviewPromptService {
       );
     } else if (directive.isOpeningInterview) {
       lines.push(
-        '- This is the very first question of the whole interview. Open briefly and naturally, then ask ONE focused question combining the angle and the scenario above. Do not probe — let the candidate respond.',
+        '- This is the very first message of the whole interview. Start with ONE short, warm, human greeting (1 sentence) that sets up you will explore practical day-to-day scenarios to see how the candidate thinks. Casual and natural — NOT corporate/HR, NOT a coach or cheerleader, no clichés. Vary the wording each time. Then ask ONE focused question combining the angle and the scenario above. Keep the whole message to at most 3 short lines. Do not probe — let the candidate respond.',
       );
     } else if (directive.isOpeningTopic) {
       lines.push(
@@ -189,12 +190,20 @@ export class InterviewPromptService {
       );
     } else if (directive.isOpeningInterview) {
       lines.push(
-        'Produce the opening interviewer message containing the first question about the current topic.',
+        'Produce the opening interviewer message: a brief warm greeting followed by the first question about the current topic, in at most 3 short lines.',
       );
     } else {
       lines.push(
         'Evaluate the previous answer, then ask ONE question about the current topic. If the previous answer was weak or vague, make this question an easier re-entry into the topic.',
       );
+      if (
+        directive.previousAnswer !== null &&
+        isLowSignalAnswer(directive.previousAnswer)
+      ) {
+        lines.push(
+          "- NOTE: the candidate's latest answer is minimal / a non-answer. Do NOT attribute any tool, concept or decision to them and do NOT claim they mentioned anything. Acknowledge briefly, then simplify or rephrase the question as an easy re-entry into the topic.",
+        );
+      }
     }
 
     lines.push(`The interviewer_message must be written in ${profile.interviewLanguage}.`);
