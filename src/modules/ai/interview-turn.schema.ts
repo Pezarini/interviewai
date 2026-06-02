@@ -96,6 +96,7 @@ export function parseFeedbackQualitative(
         soWhat: asString(item?.soWhat).trim(),
         fix: asString(item?.fix).trim(),
         priority: asPriority(item?.priority),
+        quote: asString(item?.quote).trim(),
       }))
       .filter((item) => item.title.length > 0),
     themeVerdicts: asArray(parsed.themeVerdicts)

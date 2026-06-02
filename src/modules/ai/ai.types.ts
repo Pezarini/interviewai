@@ -83,6 +83,7 @@ export interface FeedbackGrowthArea {
   soWhat: string;
   fix: string;
   priority: FeedbackPriority;
+  quote?: string;
 }
 
 export interface FeedbackThemeBreakdown {
