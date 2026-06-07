@@ -99,7 +99,8 @@ model InterviewFeedback {
   id           String           @id @default(uuid())
   sessionId    String           @unique @map("session_id")
   session      InterviewSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
-  overallScore Int              @map("overall_score")
+  overallScore Int?             @map("overall_score")
+  scoreStatus  String           @default("AVAILABLE") @map("score_status")
   report       Json
   createdAt    DateTime         @default(now()) @map("created_at")
 

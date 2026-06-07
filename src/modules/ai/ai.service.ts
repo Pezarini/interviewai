@@ -28,11 +28,13 @@ import {
 import {
   aggregateDimensionScores,
   aggregateThemeScores,
-  aggregateTurnScores,
-  clampHundredScore,
   normalizeInterviewTurnResponse,
   ThemeScoreInput,
 } from './interview-turn-normalizer';
+import {
+  computeFeedbackScore,
+  FeedbackScoreDecision,
+} from './feedback-scoring';
 
 const SENIORITY_LABELS: Record<string, string> = {
   junior: 'Júnior',
@@ -150,39 +152,40 @@ export class AiService {
     turns: InterviewPromptTurn[],
     themes: ThemeScoreInput[],
     resumeContext?: ResumeContext | null,
+    expectedTurns = turns.length,
   ): Promise<InterviewFeedbackReport> {
-    const overallScore = this.computeOverallScore(turns);
-    const dimensions = aggregateDimensionScores(turns);
-    const themeScores = aggregateThemeScores(turns, themes);
-    const scoreBand = this.buildScoreBand(overallScore, profile.seniority);
-
-    const qualitative = await this.generateFeedbackQualitative(
-      profile,
-      interviewType,
-      turns,
-      themes,
-      resumeContext,
+    const scoreDecision = computeFeedbackScore(turns, expectedTurns);
+    const dimensions =
+      scoreDecision.scoreStatus === 'AVAILABLE'
+        ? aggregateDimensionScores(turns)
+        : { communication: 0, technicalDepth: 0 };
+    const themeScores =
+      scoreDecision.scoreStatus === 'AVAILABLE'
+        ? aggregateThemeScores(turns, themes)
+        : [];
+    const scoreBand = this.buildScoreBand(
+      scoreDecision.overallScore,
+      profile.seniority,
     );
 
+    const qualitative =
+      scoreDecision.scoreStatus === 'INSUFFICIENT_EVIDENCE'
+        ? this.buildInsufficientEvidenceQualitative(profile)
+        : await this.generateFeedbackQualitative(
+            profile,
+            interviewType,
+            turns,
+            themes,
+            resumeContext,
+          );
+
     return this.assembleReport(
-      overallScore,
+      scoreDecision,
       scoreBand,
       dimensions,
       themeScores,
       qualitative,
     );
-  }
-
-  private computeOverallScore(turns: InterviewPromptTurn[]): number {
-    const aggregated = aggregateTurnScores(turns);
-    if (aggregated !== null) {
-      return aggregated;
-    }
-
-    const answered = turns.filter(
-      (turn) => turn.answer && turn.answer.trim().length > 0,
-    );
-    return clampHundredScore(Math.min(52 + answered.length * 6, 78));
   }
 
   private async generateFeedbackQualitative(
@@ -243,6 +246,46 @@ export class AiService {
     this.runGroundingShadowCheck(parsed, interviewType, profile.seniority, turns, themes);
 
     return this.stripInternalFields(parsed);
+  }
+
+  private buildInsufficientEvidenceQualitative(
+    profile: UserProfile,
+  ): FeedbackQualitative {
+    const targetSeniority = this.seniorityLabel(profile.seniority);
+
+    return {
+      headline:
+        'Não houve respostas suficientes para gerar uma avaliação confiável.',
+      senioritySignal: {
+        perceived: 'Evidência insuficiente',
+        target: targetSeniority,
+        readout:
+          'A entrevista foi encerrada antes de reunir respostas técnicas suficientes para comparar desempenho e senioridade.',
+      },
+      strengths: [],
+      growthAreas: [
+        {
+          title: 'Evidência insuficiente',
+          whatHappened:
+            'A entrevista não teve pelo menos 2 respostas úteis do candidato.',
+          soWhat:
+            'Sem uma amostra mínima, qualquer score numérico seria artificial e pouco confiável.',
+          fix:
+            'Refaça a simulação e responda pelo menos 2 perguntas com contexto, decisão técnica e trade-offs.',
+          priority: 'high',
+        },
+      ],
+      themeVerdicts: [],
+      nextSteps: [
+        {
+          action: 'Responder pelo menos 2 perguntas úteis em uma nova simulação.',
+          why:
+            'Isso fornece evidência mínima para gerar um score e feedback comparável no dashboard.',
+        },
+      ],
+      closingNote:
+        'Score indisponível até haver respostas suficientes para uma avaliação confiável.',
+    };
   }
 
   /**
@@ -317,7 +360,7 @@ export class AiService {
   }
 
   private assembleReport(
-    overallScore: number,
+    scoreDecision: FeedbackScoreDecision,
     scoreBand: string,
     dimensions: FeedbackDimensions,
     themeScores: Array<{ theme: string; score: number }>,
@@ -334,7 +377,10 @@ export class AiService {
     );
 
     return {
-      overallScore,
+      overallScore: scoreDecision.overallScore,
+      scoreStatus: scoreDecision.scoreStatus,
+      scoreReason: scoreDecision.scoreReason,
+      scoreEvidence: scoreDecision.scoreEvidence,
       scoreBand,
       headline: qualitative.headline,
       senioritySignal: {
@@ -351,7 +397,11 @@ export class AiService {
     };
   }
 
-  private buildScoreBand(score: number, seniority: string): string {
+  private buildScoreBand(score: number | null, seniority: string): string {
+    if (score === null) {
+      return 'Score indisponível';
+    }
+
     const level = this.seniorityLabel(seniority);
     if (score < 35) {
       return `Abaixo do esperado para ${level}`;

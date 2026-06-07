@@ -108,6 +108,16 @@ export interface FeedbackDimensions {
   technicalDepth: number;
 }
 
+export type FeedbackScoreStatus = 'AVAILABLE' | 'INSUFFICIENT_EVIDENCE';
+
+export interface FeedbackScoreEvidence {
+  answeredTurns: number;
+  usefulAnswers: number;
+  scoredTurns: number;
+  expectedTurns: number;
+  completionRatio: number;
+}
+
 export interface FeedbackQualitative {
   headline: string;
   senioritySignal: FeedbackSenioritySignal;
@@ -119,7 +129,10 @@ export interface FeedbackQualitative {
 }
 
 export interface InterviewFeedbackReport {
-  overallScore: number;
+  overallScore: number | null;
+  scoreStatus: FeedbackScoreStatus;
+  scoreReason?: string;
+  scoreEvidence: FeedbackScoreEvidence;
   scoreBand: string;
   headline: string;
   senioritySignal: FeedbackSenioritySignal;

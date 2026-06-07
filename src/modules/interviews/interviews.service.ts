@@ -6,6 +6,8 @@ import {
 import { randomUUID } from 'crypto';
 import { Prisma, UserProfile } from '@prisma/client';
 import {
+  FeedbackScoreEvidence,
+  FeedbackScoreStatus,
   InterviewFeedbackReport,
   GeneratedTurnEvaluation,
   InterviewPromptTurn,
@@ -359,6 +361,7 @@ export class InterviewsService {
         this.toPromptTurns(session.turns),
         themes,
         resumeContext,
+        session.progress.totalTurns,
       );
 
       await this.upsertFeedback(sessionId, generatedFeedback);
@@ -454,17 +457,19 @@ export class InterviewsService {
 
     await this.prisma.$executeRaw(Prisma.sql`
       INSERT INTO "interview_feedbacks"
-        ("id", "session_id", "overall_score", "report", "created_at")
+        ("id", "session_id", "overall_score", "score_status", "report", "created_at")
       VALUES
         (
           ${feedbackId},
           ${sessionId},
           ${feedback.overallScore},
+          ${feedback.scoreStatus},
           ${JSON.stringify(feedback)}::jsonb,
           NOW()
         )
       ON CONFLICT ("session_id") DO UPDATE SET
         "overall_score" = EXCLUDED."overall_score",
+        "score_status" = EXCLUDED."score_status",
         "report" = EXCLUDED."report"
     `);
   }
@@ -662,10 +667,82 @@ export class InterviewsService {
    */
   private mapFeedbackReport(row: any): InterviewFeedbackReport | null {
     const report = row?.report;
-    if (!report || typeof report !== 'object' || report.overallScore == null) {
+    if (!report || typeof report !== 'object' || Array.isArray(report)) {
       return null;
     }
-    return report as InterviewFeedbackReport;
+
+    const scoreStatus = this.normalizeScoreStatus(
+      row.score_status ?? report.scoreStatus,
+    );
+    const reportScore =
+      typeof report.overallScore === 'number'
+        ? report.overallScore
+        : row.overall_score === null || row.overall_score === undefined
+          ? null
+          : Number(row.overall_score);
+    const overallScore =
+      scoreStatus === 'INSUFFICIENT_EVIDENCE' ? null : reportScore;
+
+    if (
+      overallScore === null &&
+      scoreStatus !== 'INSUFFICIENT_EVIDENCE'
+    ) {
+      return null;
+    }
+
+    if (overallScore !== null && !Number.isFinite(overallScore)) {
+      return null;
+    }
+
+    return {
+      ...(report as InterviewFeedbackReport),
+      overallScore,
+      scoreStatus,
+      scoreEvidence: this.normalizeScoreEvidence(report.scoreEvidence),
+      scoreBand:
+        typeof report.scoreBand === 'string' && report.scoreBand.trim().length > 0
+          ? report.scoreBand
+          : scoreStatus === 'INSUFFICIENT_EVIDENCE'
+            ? 'Score indisponível'
+            : '',
+    };
+  }
+
+  private normalizeScoreStatus(value: unknown): FeedbackScoreStatus {
+    return value === 'INSUFFICIENT_EVIDENCE'
+      ? 'INSUFFICIENT_EVIDENCE'
+      : 'AVAILABLE';
+  }
+
+  private normalizeScoreEvidence(value: unknown): FeedbackScoreEvidence {
+    const evidence =
+      value && typeof value === 'object' && !Array.isArray(value)
+        ? (value as Partial<FeedbackScoreEvidence>)
+        : {};
+
+    return {
+      answeredTurns: this.toNonNegativeNumber(evidence.answeredTurns),
+      usefulAnswers: this.toNonNegativeNumber(evidence.usefulAnswers),
+      scoredTurns: this.toNonNegativeNumber(evidence.scoredTurns),
+      expectedTurns: this.toNonNegativeNumber(evidence.expectedTurns),
+      completionRatio: this.toRatio(evidence.completionRatio),
+    };
+  }
+
+  private toNonNegativeNumber(value: unknown): number {
+    if (typeof value !== 'number' || !Number.isFinite(value)) {
+      return 0;
+    }
+
+    return Math.max(Math.round(value), 0);
+  }
+
+  private toRatio(value: unknown): number {
+    if (typeof value !== 'number' || !Number.isFinite(value)) {
+      return 0;
+    }
+
+    return Math.min(Math.max(value, 0), 1);
   }
 
   private normalizeInterviewType(value: string | null | undefined): SessionInterviewType {
