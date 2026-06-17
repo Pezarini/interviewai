@@ -222,9 +222,15 @@ export class InterviewPromptService {
     lines.push('    "improvement_tip": "string"');
     lines.push('  }');
     lines.push('}');
-    lines.push(
-      'Scores are 0-10 and assess the PREVIOUS answer. On the opening question there is no previous answer — use 0 and an empty summary.',
-    );
+    if (directive.isOpeningInterview) {
+      lines.push(
+        'This is the very first message of the interview — there is no previous answer yet. Set all turn_evaluation scores to 0 and use an empty summary.',
+      );
+    } else {
+      lines.push(
+        'Scores are 0-10 and MUST assess the PREVIOUS answer shown above. Always score it honestly, even when you are also opening a new topic or closing the interview — there is always a previous answer to evaluate here.',
+      );
+    }
 
     return lines.join('\n');
   }
