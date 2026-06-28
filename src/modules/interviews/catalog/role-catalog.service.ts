@@ -149,20 +149,15 @@ function validateQuestionRange(
 
 /**
  * Loads the static role catalogs (one JSON file per role) at boot.
- * Mirrors the file-based pattern of PromptLoaderService: files live in src/
- * and are read directly, so no build-time asset copying is required.
+ * The JSON files are copied next to the compiled output by `nest build`
+ * (see `compilerOptions.assets` in nest-cli.json), so they are resolved
+ * relative to `__dirname` — which points at `dist/` in production and at
+ * `src/` under ts-jest, keeping dev, tests and Docker consistent.
  */
 @Injectable()
 export class RoleCatalogService implements OnModuleInit {
   private readonly logger = new Logger(RoleCatalogService.name);
-  private readonly catalogDir = join(
-    process.cwd(),
-    'src',
-    'modules',
-    'interviews',
-    'catalog',
-    'roles',
-  );
+  private readonly catalogDir = join(__dirname, 'roles');
   private readonly catalogs = new Map<string, RoleCatalog>();
 
   onModuleInit(): void {

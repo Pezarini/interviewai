@@ -5,7 +5,11 @@ import { SessionInterviewType } from './ai.types';
 
 @Injectable()
 export class PromptLoaderService {
-  private readonly promptsDir = join(process.cwd(), 'src', 'prompts', 'interviews');
+  // Prompts are copied next to the compiled output by `nest build` (see
+  // `compilerOptions.assets` in nest-cli.json). Resolving relative to
+  // `__dirname` (dist/modules/ai in prod, src/modules/ai under ts-jest)
+  // reaches dist|src/prompts/interviews in every environment.
+  private readonly promptsDir = join(__dirname, '..', '..', 'prompts', 'interviews');
 
   loadInterviewInstructions(type: SessionInterviewType): {
     base: string;
