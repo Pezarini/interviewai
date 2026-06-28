@@ -1,0 +1,2 @@
+ALTER TABLE "interview_sessions"
+ADD COLUMN IF NOT EXISTS "interview_type" TEXT NOT NULL DEFAULT 'BEHAVIORAL';

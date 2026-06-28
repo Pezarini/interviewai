@@ -38,6 +38,4 @@ lerna-debug.log*
 .env
 .env.local
 .env.*.local
-
-# Prisma
-/prisma/migrations
+.env.production
