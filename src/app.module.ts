@@ -9,6 +9,7 @@ import { OnboardingModule } from './modules/onboarding/onboarding.module';
 import { AiModule } from './modules/ai/ai.module';
 import { InterviewsModule } from './modules/interviews/interviews.module';
 import { ResumeModule } from './modules/resume/resume.module';
+import { ResumeIntelligenceModule } from './modules/resume-intelligence/resume-intelligence.module';
 import { UserThrottlerGuard } from './common/guards/user-throttler.guard';
 
 @Module({
@@ -26,6 +27,7 @@ import { UserThrottlerGuard } from './common/guards/user-throttler.guard';
     AiModule,
     InterviewsModule,
     ResumeModule,
+    ResumeIntelligenceModule,
   ],
   controllers: [],
   providers: [

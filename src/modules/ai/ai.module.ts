@@ -15,6 +15,6 @@ import { InterviewFallbackService } from './interview-fallback.service';
     InterviewFallbackService,
     AiService,
   ],
-  exports: [AiService],
+  exports: [AiService, InterviewLlmService],
 })
 export class AiModule {}

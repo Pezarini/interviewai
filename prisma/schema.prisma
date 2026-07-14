@@ -7,13 +7,17 @@ datasource db {
 }
 
 model User {
-  id            String             @id @default(uuid())
-  email         String             @unique
-  password      String
-  createdAt     DateTime           @default(now()) @map("created_at")
-  profile       UserProfile?
-  resumeProfile UserResumeProfile?
-  interviews    InterviewSession[]
+  id               String             @id @default(uuid())
+  email            String             @unique
+  password         String
+  createdAt        DateTime           @default(now()) @map("created_at")
+  profile          UserProfile?
+  resumeProfile    UserResumeProfile?
+  interviews       InterviewSession[]
+  jobOpportunities JobOpportunity[]
+  resumeDocuments  ResumeDocument[]
+  resumeAnalyses   ResumeAnalysis[]
+  resumeVersions   ResumeVersion[]
 
   @@map("users")
 }
@@ -52,21 +56,24 @@ model UserResumeProfile {
 }
 
 model InterviewSession {
-  id             String            @id @default(uuid())
-  userId         String            @map("user_id")
-  user           User              @relation(fields: [userId], references: [id], onDelete: Cascade)
-  status         InterviewStatus   @default(IN_PROGRESS)
-  mode           InterviewMode     @default(TEXT)
-  interviewType  String            @default("BEHAVIORAL") @map("interview_type")
-  startedAt      DateTime          @default(now()) @map("started_at")
-  completedAt    DateTime?         @map("completed_at")
-  createdAt      DateTime          @default(now()) @map("created_at")
-  updatedAt      DateTime          @updatedAt @map("updated_at")
-  lastActivityAt DateTime          @default(now()) @map("last_activity_at")
-  plan           Json?
-  turns          InterviewTurn[]
-  feedback       InterviewFeedback?
+  id               String            @id @default(uuid())
+  userId           String            @map("user_id")
+  user             User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status           InterviewStatus   @default(IN_PROGRESS)
+  mode             InterviewMode     @default(TEXT)
+  interviewType    String            @default("BEHAVIORAL") @map("interview_type")
+  startedAt        DateTime          @default(now()) @map("started_at")
+  completedAt      DateTime?         @map("completed_at")
+  createdAt        DateTime          @default(now()) @map("created_at")
+  updatedAt        DateTime          @updatedAt @map("updated_at")
+  lastActivityAt   DateTime          @default(now()) @map("last_activity_at")
+  plan             Json?
+  resumeAnalysisId String?           @map("resume_analysis_id")
+  resumeAnalysis   ResumeAnalysis?   @relation(fields: [resumeAnalysisId], references: [id], onDelete: SetNull)
+  turns            InterviewTurn[]
+  feedback         InterviewFeedback?
 
+  @@index([resumeAnalysisId])
   @@map("interview_sessions")
 }
 
@@ -114,4 +121,162 @@ enum InterviewStatus {
 
 enum InterviewMode {
   TEXT
+}
+
+// ─── Resume Intelligence ────────────────────────────────────────────────────
+
+model JobOpportunity {
+  id             String           @id @default(uuid())
+  userId         String           @map("user_id")
+  user           User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  rawDescription String           @map("raw_description")
+  company        String?
+  roleTitle      String?          @map("role_title")
+  seniority      String?
+  workModel      String?          @map("work_model")
+  location       String?
+  extractedData  Json?            @map("extracted_data")
+  createdAt      DateTime         @default(now()) @map("created_at")
+  updatedAt      DateTime         @updatedAt @map("updated_at")
+  analyses       ResumeAnalysis[]
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("job_opportunities")
+}
+
+model ResumeDocument {
+  id             String           @id @default(uuid())
+  userId         String           @map("user_id")
+  user           User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fileName       String           @map("file_name")
+  mimeType       String           @map("mime_type")
+  sizeBytes      Int              @map("size_bytes")
+  rawText        String           @map("raw_text")
+  structuredData Json?            @map("structured_data")
+  createdAt      DateTime         @default(now()) @map("created_at")
+  analyses       ResumeAnalysis[]
+  versions       ResumeVersion[]
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("resume_documents")
+}
+
+model ResumeAnalysis {
+  id               String                 @id @default(uuid())
+  userId           String                 @map("user_id")
+  user             User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  jobOpportunityId String                 @map("job_opportunity_id")
+  jobOpportunity   JobOpportunity         @relation(fields: [jobOpportunityId], references: [id], onDelete: Cascade)
+  resumeDocumentId String                 @map("resume_document_id")
+  resumeDocument   ResumeDocument         @relation(fields: [resumeDocumentId], references: [id], onDelete: Cascade)
+  status           RiAnalysisStatus       @default(PENDING)
+  fitScore         Int?                   @map("fit_score")
+  fitLabel         String?                @map("fit_label")
+  diagnosis        Json?
+  failedStage      RiStage?               @map("failed_stage")
+  createdAt        DateTime               @default(now()) @map("created_at")
+  updatedAt        DateTime               @updatedAt @map("updated_at")
+  completedAt      DateTime?              @map("completed_at")
+  stageRuns        AnalysisStageRun[]
+  recommendations  ResumeRecommendation[]
+  versions         ResumeVersion[]
+  interviews       InterviewSession[]
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("resume_analyses")
+}
+
+model AnalysisStageRun {
+  id           String         @id @default(uuid())
+  analysisId   String         @map("analysis_id")
+  analysis     ResumeAnalysis @relation(fields: [analysisId], references: [id], onDelete: Cascade)
+  stage        RiStage
+  status       RiStageStatus  @default(PENDING)
+  attempt      Int            @default(0)
+  input        Json?
+  output       Json?
+  model        String?
+  errorMessage String?        @map("error_message")
+  startedAt    DateTime?      @map("started_at")
+  completedAt  DateTime?      @map("completed_at")
+  updatedAt    DateTime       @updatedAt @map("updated_at")
+
+  @@unique([analysisId, stage])
+  @@map("resume_analysis_stage_runs")
+}
+
+model ResumeRecommendation {
+  id            String                   @id @default(uuid())
+  analysisId    String                   @map("analysis_id")
+  analysis      ResumeAnalysis           @relation(fields: [analysisId], references: [id], onDelete: Cascade)
+  order         Int
+  category      String
+  problem       String
+  jobExcerpt    String                   @map("job_excerpt")
+  resumeExcerpt String?                  @map("resume_excerpt")
+  evidenceFound Boolean                  @map("evidence_found")
+  suggestion    String
+  suggestedText String                   @map("suggested_text")
+  targetSection String                   @map("target_section")
+  targetItemId  String?                  @map("target_item_id")
+  impact        String
+  decision      RiRecommendationDecision @default(PENDING)
+  editedText    String?                  @map("edited_text")
+  decidedAt     DateTime?                @map("decided_at")
+
+  @@unique([analysisId, order])
+  @@map("resume_recommendations")
+}
+
+model ResumeVersion {
+  id                    String          @id @default(uuid())
+  userId                String          @map("user_id")
+  user                  User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  resumeDocumentId      String          @map("resume_document_id")
+  resumeDocument        ResumeDocument  @relation(fields: [resumeDocumentId], references: [id], onDelete: Cascade)
+  createdFromAnalysisId String?         @map("created_from_analysis_id")
+  createdFromAnalysis   ResumeAnalysis? @relation(fields: [createdFromAnalysisId], references: [id], onDelete: SetNull)
+  versionNumber         Int             @map("version_number")
+  source                RiVersionSource
+  content               Json
+  createdAt             DateTime        @default(now()) @map("created_at")
+
+  @@unique([resumeDocumentId, versionNumber])
+  @@map("resume_versions")
+}
+
+enum RiAnalysisStatus {
+  PENDING
+  RUNNING
+  READY
+  FAILED
+}
+
+enum RiStage {
+  JOB_EXTRACTION
+  RESUME_EXTRACTION
+  EVIDENCE_MATCHING
+  GAP_DETECTION
+  RECOMMENDATION
+  RESUME_REWRITE
+  INTERVIEW_CONTEXT
+}
+
+enum RiStageStatus {
+  PENDING
+  RUNNING
+  COMPLETED
+  FAILED
+}
+
+enum RiRecommendationDecision {
+  PENDING
+  ACCEPTED
+  EDITED
+  IGNORED
+}
+
+enum RiVersionSource {
+  ORIGINAL
+  STRENGTHENED
 }
