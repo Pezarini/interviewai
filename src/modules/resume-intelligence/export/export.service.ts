@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { trackEvent } from '../../../common/analytics/track';
 import type { ResumeContent } from '../types/resume-content';
 import { buildExportLayout } from './export-layout';
 import { renderDocx } from './docx-renderer';
@@ -67,6 +68,12 @@ export class ExportService {
     const company = version.createdFromAnalysis?.jobOpportunity.company;
     const companySlug = company ? slugify(company) : '';
     const fileName = `curriculo${companySlug ? `-${companySlug}` : ''}-v${version.versionNumber}.${format}`;
+
+    trackEvent('resume.exported', userId, {
+      versionId,
+      format,
+      versionNumber: version.versionNumber,
+    });
 
     return { buffer, fileName, mimeType: MIME_TYPES[format] };
   }

@@ -163,6 +163,35 @@ describe('RewriteService', () => {
     expect(prisma.analysisStageRun.upsert).toHaveBeenCalledTimes(1);
   });
 
+  it('recomputa quando o suggestedText é regenerado (FURO 1: hash sensível a conteúdo)', async () => {
+    prisma.resumeRecommendation.findMany.mockResolvedValue([acceptedRec()]);
+    const first = await service.run(userId, analysisId);
+
+    prisma.analysisStageRun.upsert.mockClear();
+    prisma.analysisStageRun.findUnique.mockResolvedValue({
+      status: 'COMPLETED',
+      input: { schemaVersion: 1, decisionsHash: first.decisionsHash },
+      output: {
+        schemaVersion: 1,
+        content: baseContent,
+        changes: first.changes,
+        skipped: [],
+      },
+    });
+    // Mesma decisão/id, mas suggestedText regenerado pela investigação de
+    // evidências — o cache NÃO pode ser reaproveitado (senão a revisão mostraria
+    // o texto velho enquanto a versão aprovaria o novo).
+    prisma.resumeRecommendation.findMany.mockResolvedValue([
+      acceptedRec({ suggestedText: 'Evidência regenerada do contexto do usuário.' }),
+    ]);
+
+    const second = await service.run(userId, analysisId);
+
+    expect(second.decisionsHash).not.toBe(first.decisionsHash);
+    expect(second.changes[0].after).toBe('Evidência regenerada do contexto do usuário.');
+    expect(prisma.analysisStageRun.upsert).toHaveBeenCalledTimes(1);
+  });
+
   describe('get', () => {
     it('404 quando o rewrite nunca rodou', async () => {
       prisma.resumeRecommendation.findMany.mockResolvedValue([acceptedRec()]);

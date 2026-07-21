@@ -49,7 +49,9 @@ const recommendations = [
 
 describe('AnalysisFinalizerService', () => {
   const tx = {
-    resumeAnalysis: { update: jest.fn() },
+    // `update` com `select: { userId: true }` devolve os campos selecionados —
+    // a finalização lê o userId de volta para emitir o evento de analytics.
+    resumeAnalysis: { update: jest.fn(async () => ({ userId: 'user-1' })) },
     resumeRecommendation: { deleteMany: jest.fn(), createMany: jest.fn() },
   };
 
@@ -112,12 +114,15 @@ describe('AnalysisFinalizerService', () => {
     expect(createManyArg.data[0]).toMatchObject({
       analysisId: 'analysis-1',
       order: 1,
+      // Vínculo requisito↔recomendação recuperado na materialização (Fase 1).
+      requirementId: 'req-3',
       evidenceFound: false,
       resumeExcerpt: null,
       jobExcerpt: 'observabilidade e monitoramento',
     });
     expect(createManyArg.data[1]).toMatchObject({
       order: 2,
+      requirementId: 'req-1',
       targetItemId: 'exp-1:b-1',
       evidenceFound: true,
     });

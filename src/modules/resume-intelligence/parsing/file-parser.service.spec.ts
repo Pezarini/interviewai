@@ -1,4 +1,7 @@
-import { BadRequestException } from '@nestjs/common';
+import {
+  BadRequestException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
 import { execFileSync } from 'child_process';
 import { readFileSync } from 'fs';
 import { join } from 'path';
@@ -58,6 +61,15 @@ describe('FileParserService', () => {
     await expect(
       service.extractText(Buffer.from('plain text'), 'text/plain'),
     ).rejects.toThrow(BadRequestException);
+  });
+
+  // Um arquivo com o mime de DOCX mas conteúdo ilegível (não é um zip válido)
+  // deve virar um 4xx amigável, não um 500. O ramo de PDF corrompido/vazio é
+  // validado contra o servidor real (o worker do pdf.js não roda na VM do jest).
+  it('rejects a corrupt DOCX with UnprocessableEntity (not a 500)', async () => {
+    await expect(
+      service.extractText(Buffer.from('isto nao e um docx valido'), DOCX_MIME_TYPE),
+    ).rejects.toThrow(UnprocessableEntityException);
   });
 
   it('reports pdf and docx as supported, others as not', () => {

@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Prisma, RiAnalysisStatus, RiStage, RiStageStatus } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { trackEvent } from '../../../common/analytics/track';
 import { StageExecutionError } from './errors';
 import type { GapDetectionStageOutput } from './stages/gap-detection.stage';
 import type { RecommendationStageOutput } from './stages/recommendation.stage';
@@ -30,8 +31,8 @@ export class AnalysisFinalizerService {
     const { diagnosis } = gapRun as GapDetectionStageOutput;
     const { recommendations } = recommendationRun as RecommendationStageOutput;
 
-    await this.prisma.$transaction(async (tx) => {
-      await tx.resumeAnalysis.update({
+    const userId = await this.prisma.$transaction(async (tx) => {
+      const updated = await tx.resumeAnalysis.update({
         where: { id: analysisId },
         data: {
           status: RiAnalysisStatus.READY,
@@ -41,6 +42,7 @@ export class AnalysisFinalizerService {
           failedStage: null,
           completedAt: new Date(),
         },
+        select: { userId: true },
       });
 
       await tx.resumeRecommendation.deleteMany({ where: { analysisId } });
@@ -49,6 +51,7 @@ export class AnalysisFinalizerService {
         data: recommendations.map((item, index) => ({
           analysisId,
           order: index + 1,
+          requirementId: item.requirementId,
           category: item.category,
           problem: item.problem,
           jobExcerpt: item.jobExcerpt,
@@ -61,6 +64,15 @@ export class AnalysisFinalizerService {
           impact: item.impact,
         })),
       });
+
+      return updated.userId;
+    });
+
+    // Emitido só após o commit: uma transação revertida não gera evento.
+    trackEvent('analysis.completed', userId, {
+      analysisId,
+      fitLabel: diagnosis.fitLabel,
+      recommendations: recommendations.length,
     });
 
     this.logger.log(

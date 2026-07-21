@@ -12,6 +12,7 @@ export const RECOMMENDATION_TARGET_SECTIONS = [
   'summary',
   'skills',
   'experience',
+  'projects',
 ] as const;
 
 export const RECOMMENDATION_IMPACTS = ['alto', 'medio', 'baixo'] as const;

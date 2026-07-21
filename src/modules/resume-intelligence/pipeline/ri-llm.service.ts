@@ -1,7 +1,11 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ZodType } from 'zod';
-import { InterviewLlmService } from '../../ai/interview-llm.service';
+import {
+  InterviewLlmService,
+  LlmRawResult,
+  LlmUsage,
+} from '../../ai/interview-llm.service';
 import { StageExecutionError } from './errors';
 
 export interface RiLlmRequest<T> {
@@ -16,6 +20,10 @@ export interface RiLlmResult<T> {
   data: T;
   /** Model that produced the accepted output — persisted per stage run. */
   model: string;
+  /** Number of LLM calls made (initial + retries) — telemetry. */
+  attempts: number;
+  /** Accumulated token usage across all calls, when the provider reports it. */
+  tokens: LlmUsage | null;
 }
 
 /** Hard cap of LLM calls per requestValidated (initial + retries of any kind). */
@@ -64,6 +72,7 @@ export class RiLlmService {
 
     let userPrompt = request.userPrompt;
     let lastFailure = 'unknown';
+    const usageTotal = new UsageAccumulator();
 
     for (let call = 1; call <= MAX_CALLS; call++) {
       const raw = await this.callWithTimeout(request, userPrompt);
@@ -76,14 +85,16 @@ export class RiLlmService {
         continue;
       }
 
+      usageTotal.add(raw.usage);
+
       let parsed: unknown;
       try {
-        parsed = JSON.parse(raw);
+        parsed = JSON.parse(raw.content);
       } catch {
         lastFailure = 'invalid_json';
         userPrompt = this.buildCorrectivePrompt(
           request.userPrompt,
-          raw,
+          raw.content,
           'A resposta anterior não era um JSON válido.',
         );
         continue;
@@ -91,7 +102,12 @@ export class RiLlmService {
 
       const result = request.schema.safeParse(parsed);
       if (result.success) {
-        return { data: result.data, model: this.model };
+        return {
+          data: result.data,
+          model: this.model,
+          attempts: call,
+          tokens: usageTotal.snapshot(),
+        };
       }
 
       lastFailure = 'schema_validation_failed';
@@ -102,7 +118,7 @@ export class RiLlmService {
       this.logger.warn(`LLM output failed schema validation: ${issues}`);
       userPrompt = this.buildCorrectivePrompt(
         request.userPrompt,
-        raw,
+        raw.content,
         `A resposta anterior violou o contrato JSON. Problemas: ${issues}`,
       );
     }
@@ -116,8 +132,8 @@ export class RiLlmService {
   private async callWithTimeout<T>(
     request: RiLlmRequest<T>,
     userPrompt: string,
-  ): Promise<string | null> {
-    const callPromise = this.llm.requestJson({
+  ): Promise<LlmRawResult | null> {
+    const callPromise = this.llm.requestJsonWithUsage({
       apiKey: this.apiKey,
       model: this.model,
       systemPrompt: request.systemPrompt,
@@ -157,4 +173,30 @@ export class RiLlmService {
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/** Sums token usage across the calls of a single requestValidated invocation. */
+class UsageAccumulator {
+  private prompt = 0;
+  private completion = 0;
+  private total = 0;
+  private seen = false;
+
+  add(usage: LlmUsage | null): void {
+    if (!usage) return;
+    this.seen = true;
+    this.prompt += usage.promptTokens;
+    this.completion += usage.completionTokens;
+    this.total += usage.totalTokens;
+  }
+
+  snapshot(): LlmUsage | null {
+    return this.seen
+      ? {
+          promptTokens: this.prompt,
+          completionTokens: this.completion,
+          totalTokens: this.total,
+        }
+      : null;
+  }
 }

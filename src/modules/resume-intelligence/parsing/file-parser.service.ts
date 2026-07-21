@@ -1,4 +1,8 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  UnprocessableEntityException,
+} from '@nestjs/common';
 import mammoth from 'mammoth';
 import { PDFParse } from 'pdf-parse';
 
@@ -37,16 +41,39 @@ export class FileParserService {
   private async extractPdfText(buffer: Buffer): Promise<string> {
     const parser = new PDFParse({ data: buffer });
     try {
-      const data = await parser.getText();
+      // pageJoiner padrão do pdf-parse é '\n-- page_number of total_number --'.
+      // Esse marcador entrava no raw_text (o corpus de grounding) e ainda fazia
+      // um PDF sem texto (currículo só-imagem) parecer ter conteúdo, furando o
+      // guard de "não foi possível extrair texto". Vazio = sem marcador.
+      const data = await parser.getText({ pageJoiner: '' });
       return this.normalize(data.text);
+    } catch {
+      // PDF vazio/corrompido: pdf-parse lança InvalidPDFException. Traduzimos
+      // para um 4xx amigável em vez de deixar virar 500 Internal Server Error.
+      throw new UnprocessableEntityException(
+        'Não foi possível ler o PDF. Verifique se o arquivo não está corrompido ou vazio e tente novamente.',
+      );
     } finally {
-      await parser.destroy();
+      // destroy() pode falhar num parser em estado inválido — não deixe isso
+      // mascarar o erro amigável acima como 500.
+      try {
+        await parser.destroy();
+      } catch {
+        /* ignora */
+      }
     }
   }
 
   private async extractDocxText(buffer: Buffer): Promise<string> {
-    const result = await mammoth.extractRawText({ buffer });
-    return this.normalize(result.value);
+    try {
+      const result = await mammoth.extractRawText({ buffer });
+      return this.normalize(result.value);
+    } catch {
+      // DOCX corrompido/ilegível: mammoth lança. Mesmo tratamento amigável.
+      throw new UnprocessableEntityException(
+        'Não foi possível ler o arquivo DOCX. Verifique se o arquivo não está corrompido e tente novamente.',
+      );
+    }
   }
 
   private normalize(text: string): string {

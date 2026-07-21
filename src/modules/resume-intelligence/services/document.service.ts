@@ -4,6 +4,7 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { trackEvent } from '../../../common/analytics/track';
 import { FileParserService } from '../parsing/file-parser.service';
 
 export interface UploadedResumeFile {
@@ -46,7 +47,7 @@ export class DocumentService {
       );
     }
 
-    return this.prisma.resumeDocument.create({
+    const document = await this.prisma.resumeDocument.create({
       data: {
         userId,
         fileName: file.originalname,
@@ -56,6 +57,14 @@ export class DocumentService {
       },
       select: DOCUMENT_SELECT,
     });
+
+    trackEvent('resume.uploaded', userId, {
+      documentId: document.id,
+      mimeType: file.mimetype,
+      sizeBytes: file.size,
+    });
+
+    return document;
   }
 
   async list(userId: string) {

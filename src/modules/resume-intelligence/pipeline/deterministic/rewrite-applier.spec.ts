@@ -1,4 +1,5 @@
 import type { ResumeContent } from '../../types/resume-content';
+import { PROJECT_TEXT_SEPARATOR } from './proportionality';
 import {
   applyRecommendations,
   type ApplicableRecommendation,
@@ -223,5 +224,75 @@ describe('applyRecommendations', () => {
       snapshot.experiences[0].bullets,
     );
     expect(result.content.skills).toEqual(snapshot.skills);
+  });
+
+  it('cria um projeto novo a partir de "nome — descrição" e inicializa projects ausente', () => {
+    const result = applyRecommendations(buildContent(), [
+      rec({
+        id: 'p1',
+        targetSection: 'projects',
+        targetItemId: null,
+        text: `Projeto pessoal em Java${PROJECT_TEXT_SEPARATOR}Desenvolvi uma API em Java com Spring.`,
+      }),
+    ]);
+
+    expect(result.content.projects).toEqual([
+      {
+        id: 'proj-1',
+        name: 'Projeto pessoal em Java',
+        description: 'Desenvolvi uma API em Java com Spring.',
+      },
+    ]);
+    expect(result.changes[0]).toMatchObject({
+      recommendationId: 'p1',
+      targetSection: 'projects',
+      targetRef: 'proj-1',
+      kind: 'append',
+      before: null,
+    });
+  });
+
+  it('projeto sem separador vira o nome inteiro (descrição vazia)', () => {
+    const result = applyRecommendations(buildContent(), [
+      rec({ id: 'p1', targetSection: 'projects', text: 'Sistema de estoque' }),
+    ]);
+
+    expect(result.content.projects).toEqual([
+      { id: 'proj-1', name: 'Sistema de estoque', description: '' },
+    ]);
+  });
+
+  it('substitui um projeto existente apontado por targetItemId', () => {
+    const base = buildContent();
+    base.projects = [{ id: 'proj-1', name: 'Antigo', description: 'desc antiga' }];
+
+    const result = applyRecommendations(base, [
+      rec({
+        id: 'p1',
+        targetSection: 'projects',
+        targetItemId: 'proj-1',
+        text: `Novo nome${PROJECT_TEXT_SEPARATOR}nova descrição`,
+      }),
+    ]);
+
+    expect(result.content.projects).toEqual([
+      { id: 'proj-1', name: 'Novo nome', description: 'nova descrição' },
+    ]);
+    expect(result.changes[0]).toMatchObject({
+      kind: 'replace',
+      before: `Antigo${PROJECT_TEXT_SEPARATOR}desc antiga`,
+    });
+  });
+
+  it('pula seção desconhecida como unsupported_section — nunca aplica no lugar errado', () => {
+    const result = applyRecommendations(buildContent(), [
+      rec({ id: 'x1', targetSection: 'certifications', text: 'Certificação AWS' }),
+    ]);
+
+    expect(result.changes).toEqual([]);
+    expect(result.skipped).toEqual([
+      { recommendationId: 'x1', reason: 'unsupported_section' },
+    ]);
+    expect(result.content).toEqual(buildContent());
   });
 });

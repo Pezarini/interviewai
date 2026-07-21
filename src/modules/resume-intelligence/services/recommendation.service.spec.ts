@@ -1,5 +1,16 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
 import { RecommendationService } from './recommendation.service';
+
+/** Recomendação com evidência no currículo — "Aceitar" é legítimo. */
+const grounded = { id: 'rec-1', evidenceFound: true, evidenceId: null };
+/** Lacuna sem evidência e sem investigação — "Aceitar" inventaria experiência. */
+const ungrounded = { id: 'rec-1', evidenceFound: false, evidenceId: null };
+/** Lacuna já investigada pelo usuário — volta a ser aceitável. */
+const investigated = { id: 'rec-1', evidenceFound: false, evidenceId: 'ev-1' };
 
 describe('RecommendationService', () => {
   const userId = 'user-1';
@@ -87,7 +98,7 @@ describe('RecommendationService', () => {
     });
 
     it('decisão não-EDITED limpa o editedText', async () => {
-      prisma.resumeRecommendation.findFirst.mockResolvedValue({ id: 'rec-1' });
+      prisma.resumeRecommendation.findFirst.mockResolvedValue(grounded);
       prisma.resumeRecommendation.update.mockResolvedValue({ id: 'rec-1' });
 
       await service.decide(userId, 'rec-1', { decision: 'ACCEPTED' } as any);
@@ -95,6 +106,39 @@ describe('RecommendationService', () => {
       expect(prisma.resumeRecommendation.update.mock.calls[0][0].data).toMatchObject(
         { decision: 'ACCEPTED', editedText: null },
       );
+    });
+
+    // Anti-fabricação: a tela 7 já esconde "Aceitar" sem evidência — o servidor
+    // não pode confiar só no cliente.
+    it('409 ao ACEITAR recomendação sem evidência e sem investigação', async () => {
+      prisma.resumeRecommendation.findFirst.mockResolvedValue(ungrounded);
+
+      await expect(
+        service.decide(userId, 'rec-1', { decision: 'ACCEPTED' } as any),
+      ).rejects.toThrow(ConflictException);
+      expect(prisma.resumeRecommendation.update).not.toHaveBeenCalled();
+    });
+
+    it('ACEITAR volta a ser permitido depois da investigação', async () => {
+      prisma.resumeRecommendation.findFirst.mockResolvedValue(investigated);
+      prisma.resumeRecommendation.update.mockResolvedValue({ id: 'rec-1' });
+
+      await service.decide(userId, 'rec-1', { decision: 'ACCEPTED' } as any);
+
+      expect(prisma.resumeRecommendation.update).toHaveBeenCalled();
+    });
+
+    it('IGNORED e EDITED seguem permitidos sem evidência (texto é do usuário)', async () => {
+      prisma.resumeRecommendation.findFirst.mockResolvedValue(ungrounded);
+      prisma.resumeRecommendation.update.mockResolvedValue({ id: 'rec-1' });
+
+      await service.decide(userId, 'rec-1', { decision: 'IGNORED' } as any);
+      await service.decide(userId, 'rec-1', {
+        decision: 'EDITED',
+        editedText: 'Fiz um curso de Kubernetes e subi um cluster local.',
+      } as any);
+
+      expect(prisma.resumeRecommendation.update).toHaveBeenCalledTimes(2);
     });
 
     it('voltar para PENDING desfaz a decisão (decidedAt null)', async () => {

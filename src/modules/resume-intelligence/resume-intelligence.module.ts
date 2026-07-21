@@ -20,6 +20,7 @@ import { RecommendationStage } from './pipeline/stages/recommendation.stage';
 import { ResumeExtractionStage } from './pipeline/stages/resume-extraction.stage';
 import { AnalysisService } from './services/analysis.service';
 import { DocumentService } from './services/document.service';
+import { EvidenceInvestigationService } from './services/evidence-investigation.service';
 import { FieldSuggestionService } from './services/field-suggestion.service';
 import { OpportunityService } from './services/opportunity.service';
 import { RecommendationService } from './services/recommendation.service';
@@ -54,6 +55,7 @@ import { VersionService } from './services/version.service';
     DocumentService,
     AnalysisService,
     RecommendationService,
+    EvidenceInvestigationService,
     RewriteService,
     VersionService,
     ExportService,

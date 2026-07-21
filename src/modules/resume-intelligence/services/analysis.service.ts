@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { RiAnalysisStatus, RiStage, RiStageStatus } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { trackEvent } from '../../../common/analytics/track';
 import { CreateAnalysisDto } from '../dto/create-analysis.dto';
 import { PipelineOrchestratorService } from '../pipeline/pipeline-orchestrator.service';
 
@@ -82,6 +83,8 @@ export class AnalysisService {
 
       return created;
     });
+
+    trackEvent('analysis.started', userId, { analysisId: analysis.id });
 
     this.orchestrator.kickoff(analysis.id);
 
@@ -175,6 +178,7 @@ export class AnalysisService {
         fitScore: true,
         fitLabel: true,
         diagnosis: true,
+        evidenceMemory: true,
         failedStage: true,
         createdAt: true,
         completedAt: true,

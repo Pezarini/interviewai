@@ -4,8 +4,20 @@ import { RiLlmService } from './ri-llm.service';
 
 const schema = z.object({ value: z.string().min(1) });
 
+/** Raw-result helper mirroring InterviewLlmService.requestJsonWithUsage. */
+const raw = (content: unknown, usage?: unknown) => ({
+  content: typeof content === 'string' ? content : JSON.stringify(content),
+  usage: usage ?? null,
+});
+
+const usage = (prompt: number, completion: number) => ({
+  promptTokens: prompt,
+  completionTokens: completion,
+  totalTokens: prompt + completion,
+});
+
 describe('RiLlmService', () => {
-  const llm = { requestJson: jest.fn() };
+  const llm = { requestJsonWithUsage: jest.fn() };
 
   const buildService = (apiKey = 'test-key') => {
     const configService = {
@@ -30,11 +42,11 @@ describe('RiLlmService', () => {
         maxTokens: 100,
       }),
     ).rejects.toThrow(StageExecutionError);
-    expect(llm.requestJson).not.toHaveBeenCalled();
+    expect(llm.requestJsonWithUsage).not.toHaveBeenCalled();
   });
 
-  it('returns validated data on the first valid response (1 call)', async () => {
-    llm.requestJson.mockResolvedValue(JSON.stringify({ value: 'ok' }));
+  it('returns validated data + telemetry on the first valid response (1 call)', async () => {
+    llm.requestJsonWithUsage.mockResolvedValue(raw({ value: 'ok' }, usage(30, 10)));
 
     const result = await buildService().requestValidated({
       schema,
@@ -46,13 +58,29 @@ describe('RiLlmService', () => {
 
     expect(result.data).toEqual({ value: 'ok' });
     expect(result.model).toBe('gpt-4o-mini');
-    expect(llm.requestJson).toHaveBeenCalledTimes(1);
+    expect(result.attempts).toBe(1);
+    expect(result.tokens).toEqual(usage(30, 10));
+    expect(llm.requestJsonWithUsage).toHaveBeenCalledTimes(1);
   });
 
-  it('feeds zod issues back and succeeds on the corrective retry', async () => {
-    llm.requestJson
-      .mockResolvedValueOnce(JSON.stringify({ wrong: true }))
-      .mockResolvedValueOnce(JSON.stringify({ value: 'fixed' }));
+  it('reports null tokens when the provider omits usage', async () => {
+    llm.requestJsonWithUsage.mockResolvedValue(raw({ value: 'ok' }));
+
+    const result = await buildService().requestValidated({
+      schema,
+      systemPrompt: 's',
+      userPrompt: 'u',
+      temperature: 0.1,
+      maxTokens: 100,
+    });
+
+    expect(result.tokens).toBeNull();
+  });
+
+  it('feeds zod issues back, succeeds on the corrective retry and sums tokens', async () => {
+    llm.requestJsonWithUsage
+      .mockResolvedValueOnce(raw({ wrong: true }, usage(20, 5)))
+      .mockResolvedValueOnce(raw({ value: 'fixed' }, usage(25, 8)));
 
     const result = await buildService().requestValidated({
       schema,
@@ -63,18 +91,21 @@ describe('RiLlmService', () => {
     });
 
     expect(result.data).toEqual({ value: 'fixed' });
-    expect(llm.requestJson).toHaveBeenCalledTimes(2);
+    expect(result.attempts).toBe(2);
+    // Tokens accumulate across both calls (retries cost tokens too).
+    expect(result.tokens).toEqual(usage(45, 13));
+    expect(llm.requestJsonWithUsage).toHaveBeenCalledTimes(2);
 
-    const secondCall = llm.requestJson.mock.calls[1][0];
+    const secondCall = llm.requestJsonWithUsage.mock.calls[1][0];
     expect(secondCall.userPrompt).toContain('original prompt');
     expect(secondCall.userPrompt).toContain('CORREÇÃO NECESSÁRIA');
     expect(secondCall.userPrompt).toContain('value');
   });
 
   it('recovers from invalid JSON via corrective retry', async () => {
-    llm.requestJson
-      .mockResolvedValueOnce('not json {')
-      .mockResolvedValueOnce(JSON.stringify({ value: 'ok' }));
+    llm.requestJsonWithUsage
+      .mockResolvedValueOnce(raw('not json {'))
+      .mockResolvedValueOnce(raw({ value: 'ok' }));
 
     const result = await buildService().requestValidated({
       schema,
@@ -88,9 +119,9 @@ describe('RiLlmService', () => {
   });
 
   it('retries once on network failure (null) then succeeds', async () => {
-    llm.requestJson
+    llm.requestJsonWithUsage
       .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce(JSON.stringify({ value: 'ok' }));
+      .mockResolvedValueOnce(raw({ value: 'ok' }));
 
     const result = await buildService().requestValidated({
       schema,
@@ -101,11 +132,12 @@ describe('RiLlmService', () => {
     });
 
     expect(result.data).toEqual({ value: 'ok' });
-    expect(llm.requestJson).toHaveBeenCalledTimes(2);
+    expect(result.attempts).toBe(2);
+    expect(llm.requestJsonWithUsage).toHaveBeenCalledTimes(2);
   });
 
   it('gives up after 3 calls and throws StageExecutionError', async () => {
-    llm.requestJson.mockResolvedValue(JSON.stringify({ wrong: true }));
+    llm.requestJsonWithUsage.mockResolvedValue(raw({ wrong: true }));
 
     await expect(
       buildService().requestValidated({
@@ -117,6 +149,6 @@ describe('RiLlmService', () => {
       }),
     ).rejects.toThrow(StageExecutionError);
 
-    expect(llm.requestJson).toHaveBeenCalledTimes(3);
+    expect(llm.requestJsonWithUsage).toHaveBeenCalledTimes(3);
   });
 });

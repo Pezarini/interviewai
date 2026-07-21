@@ -2,6 +2,10 @@ import type {
   ResumeContent,
   ResumeContentExperience,
 } from '../../types/resume-content';
+import { PROJECT_TEXT_SEPARATOR } from './proportionality';
+
+/** Sections the applier can write. Anything else is skipped, never guessed. */
+export type ApplicableSection = 'summary' | 'skills' | 'experience' | 'projects';
 
 /**
  * Applier determinístico do fortalecimento (estágio RESUME_REWRITE). Puro —
@@ -23,7 +27,8 @@ export interface ApplicableRecommendation {
   id: string;
   /** Ordem canônica da recomendação — define a ordem de aplicação. */
   order: number;
-  targetSection: 'summary' | 'skills' | 'experience';
+  /** Seção-alvo (string livre no banco; seções desconhecidas são puladas). */
+  targetSection: string;
   targetItemId: string | null;
   /** ACCEPTED → suggestedText; EDITED → editedText (verbatim). */
   text: string;
@@ -31,7 +36,7 @@ export interface ApplicableRecommendation {
 
 export interface RewriteChange {
   recommendationId: string;
-  targetSection: 'summary' | 'skills' | 'experience';
+  targetSection: ApplicableSection;
   /** Id final do item alterado ou criado (âncora do diff na revisão). */
   targetRef: string;
   /** Rótulo humano da âncora (ex.: "Experiência · Empresa — Cargo"). */
@@ -44,7 +49,10 @@ export interface RewriteChange {
 
 export interface SkippedRecommendation {
   recommendationId: string;
-  reason: 'target_item_not_found' | 'no_experience_to_append';
+  reason:
+    | 'target_item_not_found'
+    | 'no_experience_to_append'
+    | 'unsupported_section';
 }
 
 export interface RewriteResult {
@@ -92,12 +100,23 @@ export function applyRecommendations(
       case 'skills':
         changes.push(applySkill(content, recommendation));
         break;
+      case 'projects':
+        changes.push(applyProject(content, recommendation));
+        break;
       case 'experience': {
         const change = applyExperience(content, recommendation);
         if ('reason' in change) skipped.push(change);
         else changes.push(change);
         break;
       }
+      default:
+        // Seção desconhecida (dado fora das seções graváveis): pular e reportar,
+        // nunca aplicar um palpite no lugar errado.
+        skipped.push({
+          recommendationId: recommendation.id,
+          reason: 'unsupported_section',
+        });
+        break;
     }
   }
 
@@ -157,6 +176,73 @@ function applySkill(
     before: null,
     after: recommendation.text,
   };
+}
+
+/**
+ * Projetos (evidência de projeto pessoal/acadêmico/open source — nunca vira
+ * emprego). O texto codifica `"<nome> — <descrição>"` (PROJECT_TEXT_SEPARATOR);
+ * sem o separador, o texto inteiro vira o nome. Inicializa `projects` quando
+ * ausente e nunca sobrescreve outro projeto (append por padrão).
+ */
+function applyProject(
+  content: ResumeContent,
+  recommendation: ApplicableRecommendation,
+): RewriteChange {
+  if (!content.projects) content.projects = [];
+  const { name, description } = splitProjectText(recommendation.text);
+
+  const existing = recommendation.targetItemId
+    ? content.projects.find(
+        (project) => project.id === recommendation.targetItemId,
+      )
+    : undefined;
+
+  if (existing) {
+    const before = formatProject(existing.name, existing.description);
+    existing.name = name;
+    existing.description = description;
+    return {
+      recommendationId: recommendation.id,
+      targetSection: 'projects',
+      targetRef: existing.id,
+      targetLabel: 'Projetos',
+      kind: 'replace',
+      before,
+      after: recommendation.text,
+    };
+  }
+
+  const id = `proj-${nextIndex(
+    content.projects.map((project) => project.id),
+    'proj-',
+  )}`;
+  content.projects.push({ id, name, description });
+
+  return {
+    recommendationId: recommendation.id,
+    targetSection: 'projects',
+    targetRef: id,
+    targetLabel: 'Projetos',
+    kind: 'append',
+    before: null,
+    after: recommendation.text,
+  };
+}
+
+/** Splits the `"<name> — <description>"` encoding; no separator ⇒ all name. */
+function splitProjectText(text: string): { name: string; description: string } {
+  const index = text.indexOf(PROJECT_TEXT_SEPARATOR);
+  if (index === -1) {
+    return { name: text.trim(), description: '' };
+  }
+  return {
+    name: text.slice(0, index).trim(),
+    description: text.slice(index + PROJECT_TEXT_SEPARATOR.length).trim(),
+  };
+}
+
+function formatProject(name: string, description: string): string {
+  return description ? `${name}${PROJECT_TEXT_SEPARATOR}${description}` : name;
 }
 
 function applyExperience(

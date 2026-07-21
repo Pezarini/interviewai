@@ -244,13 +244,17 @@ export class RewriteService {
   }
 
   /**
-   * Hash canônico do conjunto de decisões aplicáveis. suggestedText é imutável
-   * (não entra); editedText entra porque muda o resultado.
+   * Hash canônico do conjunto de decisões aplicáveis. Sensível a conteúdo:
+   * `suggestedText` entra no hash porque deixou de ser imutável — a
+   * investigação de evidências regenera o `suggestedText` de uma recomendação,
+   * e a revisão/versão em cache precisa recomputar quando ele muda (FURO 1).
+   * `editedText` entra porque é o texto aplicado quando EDITED.
    */
   private hashDecisions(applicable: ApplicableRow[]): string {
     const canonical = applicable.map((row) => [
       row.id,
       row.decision,
+      row.suggestedText,
       row.decision === RiRecommendationDecision.EDITED ? row.editedText : null,
     ]);
     return createHash('sha256').update(JSON.stringify(canonical)).digest('hex');

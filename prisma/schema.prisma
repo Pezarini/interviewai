@@ -173,6 +173,7 @@ model ResumeAnalysis {
   fitScore         Int?                   @map("fit_score")
   fitLabel         String?                @map("fit_label")
   diagnosis        Json?
+  evidenceMemory   Json?                  @map("evidence_memory")
   failedStage      RiStage?               @map("failed_stage")
   createdAt        DateTime               @default(now()) @map("created_at")
   updatedAt        DateTime               @updatedAt @map("updated_at")
@@ -210,6 +211,8 @@ model ResumeRecommendation {
   analysisId    String                   @map("analysis_id")
   analysis      ResumeAnalysis           @relation(fields: [analysisId], references: [id], onDelete: Cascade)
   order         Int
+  requirementId String?                  @map("requirement_id")
+  evidenceId    String?                  @map("evidence_id")
   category      String
   problem       String
   jobExcerpt    String                   @map("job_excerpt")

@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -11,6 +12,8 @@ import { RecommendationDecisionDto } from '../dto/recommendation-decision.dto';
 const RECOMMENDATION_SELECT = {
   id: true,
   order: true,
+  requirementId: true,
+  evidenceId: true,
   category: true,
   problem: true,
   jobExcerpt: true,
@@ -56,6 +59,7 @@ export class RecommendationService {
   /**
    * Registra a decisão. `editedText` é obrigatório sse EDITED e é preservado
    * verbatim (nunca tocado por LLM). Voltar para PENDING desfaz a decisão.
+   * ACCEPTED exige evidência (do currículo ou investigada) — ver abaixo.
    */
   async decide(
     userId: string,
@@ -64,7 +68,7 @@ export class RecommendationService {
   ) {
     const recommendation = await this.prisma.resumeRecommendation.findFirst({
       where: { id: recommendationId, analysis: { userId } },
-      select: { id: true },
+      select: { id: true, evidenceFound: true, evidenceId: true },
     });
 
     if (!recommendation) {
@@ -76,6 +80,21 @@ export class RecommendationService {
     if (isEdited && !dto.editedText?.trim()) {
       throw new BadRequestException(
         'editedText é obrigatório quando a decisão é EDITED.',
+      );
+    }
+
+    // Sem evidência no currículo e sem investigação, o `suggestedText` é texto
+    // gerado sobre uma lacuna: aceitá-lo colocaria experiência não comprovada
+    // no currículo do usuário. A tela 7 já não oferece "Aceitar" nesse estado —
+    // mas a garantia não pode viver só no cliente.
+    // EDITED (texto do próprio usuário) e IGNORED seguem permitidos.
+    if (
+      dto.decision === RiRecommendationDecision.ACCEPTED &&
+      !recommendation.evidenceFound &&
+      !recommendation.evidenceId
+    ) {
+      throw new ConflictException(
+        'Esta recomendação não tem evidência no seu currículo. Investigue a evidência (ou ignore) antes de aceitar.',
       );
     }
 
