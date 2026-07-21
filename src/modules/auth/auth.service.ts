@@ -6,6 +6,7 @@ import {
 import { JwtService } from '@nestjs/jwt';
 import { PrismaService } from '../../prisma/prisma.service';
 import * as bcrypt from 'bcrypt';
+import { trackEvent } from '../../common/analytics/track';
 import { SignUpDto, SignInDto } from './auth.dto';
 
 @Injectable()
@@ -37,6 +38,8 @@ export class AuthService {
 
     const token = this.generateToken(user.id, user.email);
 
+    trackEvent('user.signed_up', user.id);
+
     return {
       access_token: token,
       user: {
@@ -64,6 +67,8 @@ export class AuthService {
     }
 
     const token = this.generateToken(user.id, user.email);
+
+    trackEvent('user.signed_in', user.id);
 
     return {
       access_token: token,

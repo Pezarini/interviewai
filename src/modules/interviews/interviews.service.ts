@@ -14,6 +14,7 @@ import {
   SessionInterviewType,
 } from '../ai/ai.types';
 import { AiService } from '../ai/ai.service';
+import { trackEvent } from '../../common/analytics/track';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ResumeService } from '../resume/resume.service';
 import { InterviewPlannerService } from './plan/interview-planner.service';
@@ -134,6 +135,14 @@ export class InterviewsService {
         NOW()
       )
     `);
+
+    // Só sessões novas contam como início — retomada sai pelo early return acima.
+    trackEvent('interview.started', userId, {
+      sessionId,
+      interviewType,
+      role: profile.role,
+      seniority: profile.seniority,
+    });
 
     const session = await this.getSession(userId, sessionId);
     return {
@@ -365,6 +374,15 @@ export class InterviewsService {
       );
 
       await this.upsertFeedback(sessionId, generatedFeedback);
+
+      // Dentro do guard de feedback: finishSession repetido não duplica o evento.
+      trackEvent('interview.finished', userId, {
+        sessionId,
+        interviewType: session.interviewType,
+        answeredTurns: session.progress.answeredTurns,
+        overallScore: generatedFeedback.overallScore,
+        scoreStatus: generatedFeedback.scoreStatus,
+      });
     }
 
     await this.prisma.$executeRaw(Prisma.sql`
