@@ -27,4 +27,4 @@ Rules:
   a personal/academic/open-source project as employment.
 - Reuse the user's own wording closely; strengthen structure and clarity, not claims.
 - Apply at most 3 job keywords, only where they fit naturally — no keyword stuffing.
-- pt-BR, Navite's voice: direct, specific, no hype.
+- pt-BR, InterviewAI's voice: direct, specific, no hype.

@@ -39,4 +39,4 @@ Rules:
   worth strengthening.
 - `targetItemId` must be one of the provided resume item ids, or null when the
   suggestion adds new content to a section.
-- pt-BR, Navite's voice: direct, specific, no hype.
+- pt-BR, InterviewAI's voice: direct, specific, no hype.
