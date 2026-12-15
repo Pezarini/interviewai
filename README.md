@@ -1,31 +1,148 @@
-# InterviewAPI - Backend NestJS
+# InterviewAI API
 
-Backend API para o InterviewPro, construído com NestJS, Prisma e PostgreSQL.
+Backend for **InterviewAI**, built with NestJS, Prisma and PostgreSQL. It powers two features:
 
-## 🚀 Tecnologias
+- **AI interview simulation**: text-based mock interviews (`BEHAVIORAL`, `TECHNICAL` or `CULTURAL`) driven by a role catalog (`backend-java`, `backend-node`, `devops`, `frontend-react`, `mobile`). Every answer gets a 0–10 evaluation, and each session ends with a feedback report.
+- **Resume Intelligence**: a multi-stage pipeline that compares a resume (PDF/DOCX, up to 10 MB) with a job description. It produces a fit diagnosis, gaps and grounded recommendations. You accept, edit or ignore each recommendation and turn the results into versioned resumes that you can export to DOCX or PDF.
 
-- **NestJS** - Framework Node.js
-- **Prisma** - ORM type-safe
-- **PostgreSQL** - Banco de dados
-- **NextAuth.js** - Autenticação (JWT validation)
-- **TypeScript** - Tipagem estática
+## Architecture
 
+```mermaid
+flowchart LR
+    FE[Frontend] -->|JWT| API
 
-## 📚 Comandos Úteis
+    subgraph API[NestJS API]
+        AUTH[auth<br/>signup / signin, JWT guard]
+        USER[user / onboarding]
+        INT[interviews<br/>role catalog + planner]
+        RES[resume]
+        RI[resume-intelligence<br/>pipeline, versions, export]
+        AI[ai<br/>prompts, LLM client, fallback, scoring]
+    end
+
+    INT --> AI
+    INT --> RES
+    RI -->|requestJson| AI
+    AI --> OPENAI[(OpenAI Chat Completions)]
+    API --> DB[(PostgreSQL via Prisma)]
+```
+
+| Module | Responsibility |
+| --- | --- |
+| `auth` | Email/password signup and signin (bcrypt), JWT issuance. Guards accept tokens signed with `NEXTAUTH_SECRET` or `JWT_SECRET`. |
+| `user`, `onboarding` | User profile and onboarding data. |
+| `interviews` | Interview sessions: role catalog, interview plan, topic progression, turn persistence. |
+| `ai` | Prompt loading (`src/prompts/`), OpenAI client, turn schema validation, deterministic fallback, score aggregation and feedback grounding. |
+| `resume` | Resume upload and resume context for interviews. |
+| `resume-intelligence` | Analysis pipeline, recommendation decisions, evidence investigation, resume versions and DOCX/PDF export. |
+
+Requests are rate-limited globally per user (100 requests/minute) by `UserThrottlerGuard`.
+
+### Resume Intelligence pipeline
+
+The backend orchestrates the pipeline. The frontend creates an analysis and polls `GET /resume-intelligence/analyses/:id/status`; it never talks to the LLM. Stages in the same level run in parallel, and each stage run is persisted (`resume_analysis_stage_runs`), so a failed analysis can be retried with `POST /analyses/:id/retry` and only the missing stages run again.
+
+```mermaid
+flowchart TD
+    A[POST /analyses] --> J[1. JOB_EXTRACTION<br/>LLM]
+    A --> R[2. RESUME_EXTRACTION<br/>LLM or cache]
+    J --> E[3. EVIDENCE_MATCHING<br/>deterministic + optional LLM assist]
+    R --> E
+    E --> G[4. GAP_DETECTION<br/>deterministic score + LLM narrative]
+    G --> REC[5. RECOMMENDATION<br/>LLM, grounding enforced]
+    REC --> F[Finalization: READY<br/>fit label, diagnosis, recommendations]
+    F -.on demand.-> RW[6. RESUME_REWRITE<br/>100% deterministic]
+    RW -.-> V[Versions V1 ORIGINAL, V2..Vn]
+    V -.-> X[Export DOCX / PDF<br/>generated in memory, never stored]
+```
+
+Key rules of the pipeline:
+
+- **Every LLM output is validated with zod.** Invalid output triggers a corrective retry that sends the schema errors back to the model, with at most 3 calls per stage.
+- **Grounding.** Quoted excerpts survive only if they are found in the source text (normalized substring or token overlap ≥ 0.7). Resume bullets that are not present in the raw resume are dropped, and recommendations whose excerpts are not found in the job or resume are discarded.
+- **Deterministic where possible.** Evidence matching, fit scoring (`must` = 3, `nice` = 1; `strong` = 1.0, `partial` = 0.5) and resume rewriting are pure functions. If the narrative or recommendation call fails, the pipeline falls back to deterministic templates, so the result is never empty.
+- **The user is in control.** Only `ACCEPTED` or `EDITED` recommendations are applied, and edited text is used verbatim. Versions are never overwritten.
+
+See [`src/modules/resume-intelligence/PIPELINE.md`](src/modules/resume-intelligence/PIPELINE.md) for the stage-by-stage contracts (in Portuguese).
+
+## Technical decisions
+
+### The backend planner controls the interview, the LLM only phrases and evaluates
+
+When an interview is created, `InterviewPlannerService` builds a plan from the role catalog and the candidate's seniority. The plan lists the topics with their guidance, angle, scenario and follow-up strategy, and caps each topic at 2 questions (breadth-first). After each answer, `advancePlanAfterAnswer` decides whether to stay on the topic, move to the next one or finish. It turns that decision into a **directive** that is sent to the LLM.
+
+The LLM receives that directive every turn and has two jobs: write a natural interviewer message for the given topic, and score the previous answer. The system prompt (`src/prompts/interviews/base.md`) states this explicitly: the model never decides to stay longer on a topic, switch topics or end the interview.
+
+Why:
+
+- **Predictable coverage.** Every interview covers the planned topics for the role and seniority, instead of drifting wherever the conversation goes.
+- **Testable logic.** Topic progression, angle selection and score aggregation are plain functions with unit tests. Nothing in the flow depends on model behavior.
+- **Resilience.** If `OPENAI_API_KEY` is missing, or the model returns empty or invalid JSON, `InterviewFallbackService` produces a turn that still follows the directive. The interview keeps going; only the natural phrasing is lost.
+- **Bounded cost and length.** The backend caps sessions at 20 turns as a safety net. The LLM context is windowed: one short summary per covered topic instead of the whole transcript.
+
+The same principle drives Resume Intelligence: the backend orchestrates, deterministic code decides, and the LLM only extracts and writes text that is then validated.
+
+## Roadmap
+
+Planned (not implemented yet):
+
+- RAG over the candidate's experience (pgvector), matched to the job description, with retrieval quality measured by recall@k.
+- LLM-as-judge evals on a golden set, running in CI.
+- Cost and latency tracking per session.
+
+## Getting started
+
+### Prerequisites
+
+- Node.js 20 (the version used by the Docker image)
+- PostgreSQL
+- An OpenAI API key (optional for interviews, which fall back to deterministic turns; required for the Resume Intelligence LLM stages)
+
+### Run locally
 
 ```bash
-# Gerar Prisma Client
-npx prisma generate
-
-# Criar migração
-npx prisma migrate dev --name migration_name
-
-# Visualizar banco (Prisma Studio)
-npx prisma studio
-
-# Formatar código
-npm run format
-
-# Lint
-npm run lint
+cp .env.example .env          # then fill in the values (see below)
+npm ci
+npx prisma migrate dev        # apply migrations to your database
+npm run start:dev
 ```
+
+The API listens on `PORT`: 3005 in `.env.example`, or 3001 if `PORT` is not set.
+
+### Run with Docker
+
+The image builds the app, runs `prisma migrate deploy` on startup and serves on port 3005. `docker-compose.yml` reads its variables from `.env.production` and expects an external PostgreSQL database (no database container is included).
+
+```bash
+cp .env.example .env.production   # fill in production values
+docker compose up --build
+```
+
+## Environment variables
+
+| Variable | Required | Default | Description |
+| --- | --- | --- | --- |
+| `DATABASE_URL` | Yes | — | PostgreSQL connection string. |
+| `JWT_SECRET` | Yes* | — | Secret used to sign and verify JWTs. |
+| `NEXTAUTH_SECRET` | Yes* | — | Takes precedence over `JWT_SECRET` when set. *At least one of the two is required. |
+| `PORT` | No | `3001` | HTTP port (`.env.example` uses `3005`). |
+| `NEXT_PUBLIC_APP_URL` | No | `http://localhost:3000` | Frontend origin allowed by CORS. |
+| `OPENAI_API_KEY` | No | — | OpenAI key. Without it, interviews use the deterministic fallback. |
+| `OPENAI_MODEL` | No | `gpt-4o-mini` | Model used for interviews and as the pipeline fallback. |
+| `RESUME_INTELLIGENCE_MODEL` | No | `OPENAI_MODEL` | Model used by the Resume Intelligence pipeline. |
+| `RI_EVIDENCE_LLM_ASSIST` | No | `on` | `on` / `off`: LLM assist in the evidence matching stage. |
+| `FEEDBACK_GROUNDING_MODE` | No | `shadow` | `shadow` / `off`: deterministic grounding check of the qualitative feedback. |
+
+## Tests
+
+```bash
+npm test          # unit tests (Jest)
+npm run test:cov  # with coverage
+```
+
+The suite has **289 unit tests in 38 test files**, all passing. They cover the interview planner and topic progression, scoring and feedback grounding, every deterministic step of the pipeline, the zod schemas, the services and the DOCX/PDF export.
+
+## Links
+
+- Frontend repository: LINK-DO-FRONT
+- License: [GNU Affero General Public License v3.0](LICENSE) (`AGPL-3.0-only`)
