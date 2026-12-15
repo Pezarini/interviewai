@@ -82,6 +82,13 @@ Why:
 
 The same principle drives Resume Intelligence: the backend orchestrates, deterministic code decides, and the LLM only extracts and writes text that is then validated.
 
+### Architecture Decision Records
+
+- [ADR 001: The backend planner controls the interview; the LLM only phrases and evaluates](docs/adr/001-backend-planner-controls-interview.md)
+- [ADR 002: LLM output validated with zod and a corrective retry](docs/adr/002-zod-validation-with-corrective-retry.md)
+- [ADR 003: Grounding of quoted excerpts](docs/adr/003-excerpt-grounding.md)
+- [ADR 004: Deterministic fallback when the model fails](docs/adr/004-deterministic-fallback.md)
+
 ## Roadmap
 
 Planned (not implemented yet):
