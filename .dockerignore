@@ -12,4 +12,3 @@ test
 Dockerfile
 docker-compose*.yml
 README.md
-SETUP_LOGIN.md
