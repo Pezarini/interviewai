@@ -159,5 +159,5 @@ The suite has **289 unit tests in 38 test files**, all passing. They cover the i
 
 ## Links
 
-- Frontend repository: LINK-DO-FRONT
+- Frontend: private repository (Next.js 14, React 18, Tailwind)
 - License: [GNU Affero General Public License v3.0](LICENSE) (`AGPL-3.0-only`)
