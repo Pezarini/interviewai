@@ -39,3 +39,9 @@ lerna-debug.log*
 .env.local
 .env.*.local
 .env.production
+.env.*
+!.env.example
+
+# Keys and certificates
+*.pem
+*.key
