@@ -154,8 +154,7 @@ Fora do grafo de estágios (não há LLM nem stage run): funções puras sobre o
 - CORS: `main.ts` expõe `Content-Disposition` para o frontend ler o filename.
 
 ### 7. INTERVIEW_CONTEXT (E8)
-Contrato e regras definidos no plano aprovado
-(`~/.claude/plans/voc-est-no-reposit-rio-snug-melody.md`, Fase 3).
+Contrato e regras definidos no plano aprovado (Fase 3).
 
 ## Transporte LLM — `ri-llm.service.ts`
 
