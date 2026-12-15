@@ -1,9 +1,15 @@
 # InterviewAI API
 
+[![CI](https://github.com/Pezarini/interviewApi/actions/workflows/ci.yml/badge.svg)](https://github.com/Pezarini/interviewApi/actions/workflows/ci.yml)
+
 Backend for **InterviewAI**, built with NestJS, Prisma and PostgreSQL. It powers two features:
 
 - **AI interview simulation**: text-based mock interviews (`BEHAVIORAL`, `TECHNICAL` or `CULTURAL`) driven by a role catalog (`backend-java`, `backend-node`, `devops`, `frontend-react`, `mobile`). Every answer gets a 0–10 evaluation, and each session ends with a feedback report.
 - **Resume Intelligence**: a multi-stage pipeline that compares a resume (PDF/DOCX, up to 10 MB) with a job description. It produces a fit diagnosis, gaps and grounded recommendations. You accept, edit or ignore each recommendation and turn the results into versioned resumes that you can export to DOCX or PDF.
+
+## Bring your own OpenAI key
+
+This repository is meant to run on your own machine or your own server, with **your own OpenAI API key**. Whoever runs it pays for their own usage. The project does not provide or share any key.
 
 ## Architecture
 
@@ -77,7 +83,7 @@ Why:
 
 - **Predictable coverage.** Every interview covers the planned topics for the role and seniority, instead of drifting wherever the conversation goes.
 - **Testable logic.** Topic progression, angle selection and score aggregation are plain functions with unit tests. Nothing in the flow depends on model behavior.
-- **Resilience.** If `OPENAI_API_KEY` is missing, or the model returns empty or invalid JSON, `InterviewFallbackService` produces a turn that still follows the directive. The interview keeps going; only the natural phrasing is lost.
+- **Resilience against model failures.** If the OpenAI call fails (API or network error) or returns empty or invalid JSON, `InterviewFallbackService` produces a turn that still follows the directive. The interview keeps going; only the natural phrasing is lost. In Resume Intelligence, calls also time out after 60 seconds and are retried, and the narrative and recommendation stages fall back to deterministic templates (see [ADR 004](docs/adr/004-deterministic-fallback.md)).
 - **Bounded cost and length.** The backend caps sessions at 20 turns as a safety net. The LLM context is windowed: one short summary per covered topic instead of the whole transcript.
 
 The same principle drives Resume Intelligence: the backend orchestrates, deterministic code decides, and the LLM only extracts and writes text that is then validated.
@@ -103,12 +109,12 @@ Planned (not implemented yet):
 
 - Node.js 20 (the version used by the Docker image)
 - PostgreSQL
-- An OpenAI API key (optional for interviews, which fall back to deterministic turns; required for the Resume Intelligence LLM stages)
+- An OpenAI API key (you pay for your own usage)
 
 ### Run locally
 
 ```bash
-cp .env.example .env          # then fill in the values (see below)
+cp .env.example .env          # then fill in the values, including OPENAI_API_KEY (see below)
 npm ci
 npx prisma migrate dev        # apply migrations to your database
 npm run start:dev
@@ -134,11 +140,13 @@ docker compose up --build
 | `NEXTAUTH_SECRET` | Yes* | — | Takes precedence over `JWT_SECRET` when set. *At least one of the two is required. |
 | `PORT` | No | `3001` | HTTP port (`.env.example` uses `3005`). |
 | `NEXT_PUBLIC_APP_URL` | No | `http://localhost:3000` | Frontend origin allowed by CORS. |
-| `OPENAI_API_KEY` | No | — | OpenAI key. Without it, interviews use the deterministic fallback. |
+| `OPENAI_API_KEY` | Yes | — | Your own OpenAI API key. |
 | `OPENAI_MODEL` | No | `gpt-4o-mini` | Model used for interviews and as the pipeline fallback. |
 | `RESUME_INTELLIGENCE_MODEL` | No | `OPENAI_MODEL` | Model used by the Resume Intelligence pipeline. |
 | `RI_EVIDENCE_LLM_ASSIST` | No | `on` | `on` / `off`: LLM assist in the evidence matching stage. |
 | `FEEDBACK_GROUNDING_MODE` | No | `shadow` | `shadow` / `off`: deterministic grounding check of the qualitative feedback. |
+
+What is checked at startup: the app refuses to start without `JWT_SECRET` or `NEXTAUTH_SECRET`, and it needs a reachable database at `DATABASE_URL`. `OPENAI_API_KEY` is **not** checked at startup, so the app does start without it, but it does not work properly: interview turns and feedback come out as generic fallback text, Resume Intelligence analyses fail at the first extraction stage, and job field suggestions come back empty.
 
 ## Tests
 
