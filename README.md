@@ -1,6 +1,6 @@
 # InterviewAI
 
-[![CI](https://github.com/Pezarini/interviewai-api/actions/workflows/ci.yml/badge.svg)](https://github.com/Pezarini/interviewai-api/actions/workflows/ci.yml)
+[![CI](https://github.com/Pezarini/interviewai/actions/workflows/ci.yml/badge.svg)](https://github.com/Pezarini/interviewai/actions/workflows/ci.yml)
 
 **InterviewAI** is an interview practice and resume analysis app. It has two features:
 
@@ -119,6 +119,8 @@ Planned (not implemented yet):
 You need Docker with Compose v2 and your own OpenAI API key.
 
 ```bash
+git clone https://github.com/Pezarini/interviewai.git
+cd interviewai
 cp .env.example .env          # then paste your OPENAI_API_KEY into .env
 docker compose up --build
 ```

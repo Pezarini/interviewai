@@ -7,7 +7,7 @@ export const BRAND = {
   /** Usado como logo onde o nome inteiro não cabe. */
   monogram: 'IA',
   tagline: 'Entrevistas e currículo com IA.',
-  repository: 'https://github.com/Pezarini/interviewai-api',
+  repository: 'https://github.com/Pezarini/interviewai',
   url: process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000',
 } as const
 

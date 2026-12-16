@@ -36,7 +36,7 @@ export interface OnboardingApiPayload {
   preferences?: Record<string, unknown>
 }
 
-// TODO: extend ROLE_SLUGS in interviewApi/src/modules/interviews/catalog/catalog.types.ts:16
+// TODO: extend ROLE_SLUGS in api/src/modules/interviews/catalog/catalog.types.ts:16
 // to add 'fullstack' and 'data-ai' as first-class catalog entries.
 // Until then, both fall back to 'backend-node' for the legacy `role` column;
 // the rich value is preserved in preferences.role.
