@@ -147,6 +147,7 @@ You need Node.js 20 or newer and a PostgreSQL database.
 cd api
 cp .env.example .env          # then fill in the values, including OPENAI_API_KEY
 npm ci
+npx prisma generate           # generate the database client
 npx prisma migrate dev        # apply migrations to your database
 npm run start:dev
 ```
@@ -156,6 +157,8 @@ cd web
 npm ci
 npm run dev
 ```
+
+Optional: to create the demo user without Docker, run `npm run build && node dist/seed/demo-seed.js` inside `api/`.
 
 ## Environment variables
 

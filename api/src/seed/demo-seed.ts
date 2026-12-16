@@ -7,6 +7,7 @@
  * com SEED_DEMO=true). Se o usuário demo já existe, não altera nada. As notas
  * e o encaixe com a vaga usam as mesmas funções determinísticas da aplicação.
  */
+import 'dotenv/config';
 import { Prisma } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 import { PrismaService } from '../prisma/prisma.service';
