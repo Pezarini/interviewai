@@ -1,0 +1,143 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@import '../styles/theme.css';
+
+@layer base {
+  html,
+  body {
+    background-color: hsl(var(--background));
+    color: hsl(var(--foreground));
+  }
+  body {
+    @apply antialiased;
+    margin: 0;
+    min-height: 100vh;
+    font-feature-settings: 'cv11', 'ss01';
+  }
+  ::selection {
+    background-color: hsl(var(--primary) / 0.25);
+    color: hsl(var(--foreground));
+  }
+  *:focus-visible {
+    outline: 2px solid hsl(var(--ring));
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+  /* O header flutuante é `fixed` e cobriria o topo de qualquer seção alcançada
+     por âncora. Vale para todo alvo de hash — não precisa ser repetido seção
+     a seção. */
+  :target {
+    scroll-margin-top: 6rem;
+  }
+  /* Rolagem suave para âncoras internas — camada 2 do CTA secundário do Hero.
+     Escopada a `no-preference`: quem pediu menos movimento recebe um salto
+     instantâneo. O kill switch global em theme.css reforça o mesmo. */
+  @media (prefers-reduced-motion: no-preference) {
+    html {
+      scroll-behavior: smooth;
+    }
+  }
+}
+
+@layer utilities {
+  .text-balance {
+    text-wrap: balance;
+  }
+  /* Conteúdo largo (abas, chips) rola no próprio container em vez de empurrar o
+     body. A barra em si é ruído dentro da moldura do produto. */
+  .scrollbar-none {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  .scrollbar-none::-webkit-scrollbar {
+    display: none;
+  }
+  .text-brand-gradient {
+    background-image: linear-gradient(
+      135deg,
+      hsl(var(--primary-soft)) 0%,
+      hsl(var(--primary)) 100%
+    );
+    background-clip: text;
+    -webkit-background-clip: text;
+    color: transparent;
+  }
+  /* Gradiente da headline do Hero: violeta → coral, esquerda para direita.
+     Distinto de .text-brand-gradient, que é violeta → violeta e não serve aqui. */
+  .text-hero-gradient {
+    background-image: linear-gradient(
+      90deg,
+      hsl(var(--hero-grad-from)) 0%,
+      hsl(var(--hero-grad-to)) 100%
+    );
+    background-clip: text;
+    -webkit-background-clip: text;
+    color: transparent;
+  }
+}
+
+/* Texto recortado por `background-clip` DESAPARECE em forced-colors: o fundo é
+   descartado pelo modo e a cor transparente permanece. Devolve uma cor sólida
+   do sistema — sem isto a última linha da headline some. */
+@media (forced-colors: active) {
+  .text-hero-gradient,
+  .text-brand-gradient {
+    background-image: none;
+    background-clip: border-box;
+    -webkit-background-clip: border-box;
+    color: CanvasText;
+    -webkit-text-fill-color: CanvasText;
+  }
+}
+
+/* ─── Interview Workspace Layout Tokens ────────────────────────────────────
+ *
+ * --ws-msg-chrome-h: total height of permanent chrome ABOVE and BELOW the
+ * MessageList scroll area (WorkspaceTopBar + grid padding × 2 +
+ * InterviewerProfileHeader + ComposerDock + browser-chrome buffer).
+ *
+ * Update these values if WorkspaceTopBar, InterviewerProfileHeader, or
+ * ComposerDock change height.
+ *
+ * Used via .ws-msg-scroll CSS class (defined below) in MessageList.tsx.
+ *
+ * Breakdown — mobile (WorkspaceTopBar in flex-col mode, 3 stacked rows):
+ *   MobileTopBar      ≈ 3.5rem (h-14, sticky app header above workspace)
+ *   WorkspaceTopBar   ≈ 6rem   (py-3 × 2 + 3-row content)
+ *   Grid py-4 × 2     ≈ 2rem
+ *   ProfileHeader     ≈ 6rem   (py-4 × 2 + avatar + waveform)
+ *   ComposerDock      ≈ 5.5rem (border-t + p-4 + textarea + chips row)
+ *   Browser buffer    ≈ 1rem   (mobile address bar, notch, etc.)
+ *   Total             ≈ 24rem
+ *
+ * Breakdown — sm+ (WorkspaceTopBar in flex-row mode, 1 row):
+ *   MobileTopBar hidden at md+ (md:hidden), no contribution
+ *   WorkspaceTopBar   ≈ 3.5rem (py-3 × 2 + 1-row content)
+ *   Grid py-4 × 2     ≈ 2rem
+ *   ProfileHeader     ≈ 6rem
+ *   ComposerDock      ≈ 5.5rem
+ *   Browser buffer    ≈ 2rem
+ *   Total             ≈ 19rem → 20rem (safe rounding)
+ * ────────────────────────────────────────────────────────────────────────── */
+:root {
+  --ws-msg-chrome-h: 24rem; /* mobile — includes MobileTopBar h-14 (3.5rem) */
+  --ws-msg-min-h: 8rem;     /* minimum MessageList height (prevents collapse at 0 messages) */
+}
+
+@media (min-width: 640px) {
+  :root {
+    --ws-msg-chrome-h: 20rem; /* sm+ — TopBar collapses to single row */
+  }
+}
+
+/* Scroll container for the interview MessageList.
+   Two declarations for max-height provide progressive enhancement:
+   the first (100vh) is the fallback for browsers without dvh support,
+   the second (100dvh) overrides it in browsers that support dynamic viewport units. */
+.ws-msg-scroll {
+  max-height: calc(100vh - var(--ws-msg-chrome-h, 22rem));  /* fallback: Safari <15.4, Chrome <108 */
+  max-height: calc(100dvh - var(--ws-msg-chrome-h, 22rem)); /* progressive: dynamic viewport */
+  min-height: var(--ws-msg-min-h, 8rem);
+}

@@ -1,0 +1,96 @@
+:root {
+  /* ===== DARK NEUTRAL (default) =====
+   * Áreas grandes ficam neutras; o violeta (primary/*) é só acento.
+   */
+  --background: 230 25% 5%;          /* #090A0F */
+  --surface: 225 20% 8%;             /* #101218 */
+  --surface-hover: 225 20% 12%;      /* #181B24 — hover sobre bg-surface */
+  --elevated: 224 22% 10%;           /* #14171F */
+
+  --foreground: 240 11% 96%;         /* #F5F5F7 */
+  --muted-foreground: 221 12% 70%;   /* #A9AFBC */
+  --subtle-foreground: 218 9% 51%;   /* #777F8D */
+
+  --border: 223 15% 19%;             /* #292D37 */
+  --border-strong: 222 14% 27%;      /* #3B414F */
+
+  --primary: 244 100% 68%;           /* #635BFF */
+  --primary-hover: 244 100% 65%;     /* #554CFF */
+  --primary-soft: 244 100% 76%;      /* #8B85FF */
+  --primary-foreground: 240 11% 96%;
+
+  --accent-violet: 263 70% 60%;      /* glow secundário do hero */
+
+  --success: 142 71% 45%;            /* #22C55E */
+  --success-soft: 142 50% 25%;       /* bg de delta positivo */
+  --warning: 38 92% 50%;             /* #F59E0B */
+  --danger: 0 84% 60%;               /* #EF4444 */
+  --danger-soft: 0 60% 30%;          /* bg de delta negativo */
+  --info: 199 89% 60%;               /* #38BDF8 */
+
+  --ring: 244 100% 68%;
+  --radius: 0.75rem;
+
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+
+  /* ===== Atmosfera do Hero =====
+   * Iluminação de estúdio do Showcase. A COR vive aqui (CSS/token); a FORMA
+   * vive no asset. Trocar o acento da atmosfera deve ser uma mudança de token,
+   * nunca uma reexportação.
+   */
+  --atmos-lift: 232 24% 10%;         /* piso de profundidade — evita banding */
+  --atmos-warm: 25 85% 85%;          /* #F9D2B6 — luz principal (creme/pêssego) */
+  --atmos-rose: 336 65% 72%;         /* #E68BB0 — transição rosa/magenta */
+
+  /* Gradiente da headline do Hero (violeta → coral). */
+  --hero-grad-from: 258 90% 66%;     /* #8B5CF6 */
+  --hero-grad-to: 9 79% 72%;         /* #F0907F */
+
+  /* Controles da janela do produto. Não são estados semânticos: intencionalmente
+   * desacoplados de danger/warning/success.
+   */
+  --window-close: 3 100% 67%;        /* #FF5F57 */
+  --window-minimize: 41 99% 59%;     /* #FEBC2E */
+  --window-zoom: 129 67% 47%;        /* #28C840 */
+
+  /* Coloração de sintaxe do painel de código. Mesmo raciocínio dos controles de
+   * janela: não são estados semânticos. Amarrar uma string a --warning faria uma
+   * futura mudança na paleta de alerta repintar o código silenciosamente.
+   */
+  --code-keyword: 258 90% 74%;       /* def · for · if · in · return */
+  --code-function: 205 90% 70%;      /* nomes de função e builtins */
+  --code-string: 32 90% 68%;         /* literais de string */
+  --code-punctuation: 220 10% 58%;   /* parênteses, colchetes, operadores */
+}
+
+/* Fallback temporário para rotas internas ainda em light.
+ * NOTA: este escopo está DEFINIDO mas não é APLICADO por
+ * nenhum layout ou componente — `app/(app)/layout.tsx` renderiza o AppShell
+ * sobre os tokens dark. Mantido intacto por ora; sua remoção é uma decisão
+ * separada. */
+.legacy-light {
+  --background: 220 14% 97%;         /* #F7F7F8 */
+  --surface: 0 0% 100%;
+  --elevated: 220 14% 97%;
+  --foreground: 222 47% 11%;
+  --muted-foreground: 215 19% 35%;
+  --subtle-foreground: 215 16% 47%;
+  --border: 214 32% 91%;
+  --border-strong: 215 20% 65%;
+  --primary-foreground: 0 0% 100%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    /* Sem isto, uma entrada com `animation-delay` fica invisível durante o
+       atraso e só então aparece — o usuário que pediu MENOS movimento recebe um
+       piscar. Zerar a duração sem zerar o atraso é meio reset. */
+    animation-delay: 0.001ms !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
