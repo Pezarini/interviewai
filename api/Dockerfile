@@ -36,6 +36,9 @@ COPY --from=builder /app/dist ./dist
 COPY docker-entrypoint.sh ./
 RUN chmod +x docker-entrypoint.sh
 
+# Volume do docker compose local (segredo JWT gerado)
+RUN mkdir -p data && chown node:node data
+
 # Roda como usuário não-privilegiado
 USER node
 

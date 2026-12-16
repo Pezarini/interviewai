@@ -1,9 +1,0 @@
-services:
-  api:
-    build: .
-    container_name: interview-api
-    restart: unless-stopped
-    env_file:
-      - .env.production
-    ports:
-      - "3005:3005"

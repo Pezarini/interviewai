@@ -25,7 +25,9 @@ Only the latest commit on `main` receives security fixes.
 
 ## Secrets
 
-Secrets live **only in environment variables** (`DATABASE_URL`, `JWT_SECRET`, `NEXTAUTH_SECRET`, `OPENAI_API_KEY`), loaded from a local `.env` file or from your hosting platform. No secret is hard-coded in the source. `.gitignore` excludes `.env`, every `.env.*` file except `.env.example`, and `*.pem` / `*.key` files. `.env.example` contains placeholders only.
+Secrets live **only in environment variables** (`DATABASE_URL`, `JWT_SECRET`, `NEXTAUTH_SECRET`, `OPENAI_API_KEY`), loaded from a local `.env` file or from your hosting platform. No production secret is hard-coded in the source. `.gitignore` excludes `.env`, every `.env.*` file except `.env.example`, and `*.pem` / `*.key` files. The `.env.example` files contain placeholders only.
+
+The local Docker Compose stack is the one exception to "no values in the repository": it uses a fixed development password for PostgreSQL, which publishes no port to the host. Its JWT secret is generated on the first run and stored in a Docker volume. Do not use this Compose file for production.
 
 Each deployment uses its own OpenAI API key. The project does not provide or share any key.
 

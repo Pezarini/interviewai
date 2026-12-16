@@ -1,0 +1,57 @@
+# Stack local completa: banco, API e web. Uso: veja o README.
+name: interviewai
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    # Sem "ports": o banco só é acessível pelos outros serviços desta stack,
+    # por isso uma senha de desenvolvimento fixa é suficiente.
+    environment:
+      POSTGRES_USER: interviewai
+      POSTGRES_PASSWORD: interviewai-dev
+      POSTGRES_DB: interviewai
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U interviewai -d interviewai']
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  api:
+    build: ./api
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql://interviewai:interviewai-dev@db:5432/interviewai?schema=public
+      PORT: 3005
+      # Origem liberada no CORS
+      NEXT_PUBLIC_APP_URL: http://localhost:${WEB_PORT:-3000}
+      # O entrypoint gera o segredo aqui na primeira subida
+      JWT_SECRET_FILE: /app/data/jwt_secret
+    volumes:
+      - api-data:/app/data
+    ports:
+      - '127.0.0.1:${API_PORT:-3005}:3005'
+
+  web:
+    build:
+      context: ./web
+      args:
+        # O Next grava estas variáveis no bundle durante o build
+        NEXT_PUBLIC_API_URL: http://localhost:${API_PORT:-3005}
+        NEXT_PUBLIC_APP_URL: http://localhost:${WEB_PORT:-3000}
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - '127.0.0.1:${WEB_PORT:-3000}:3000'
+
+volumes:
+  db-data:
+  api-data:

@@ -114,33 +114,42 @@ Planned (not implemented yet):
 
 ## Getting started
 
-### Prerequisites
+### Run everything with Docker
 
-- Node.js 20 (the version used by the Docker image)
-- PostgreSQL
-- An OpenAI API key (you pay for your own usage)
-
-### Run locally
+You need Docker with Compose v2 and your own OpenAI API key.
 
 ```bash
-cp .env.example .env          # then fill in the values, including OPENAI_API_KEY (see below)
+cp .env.example .env          # then paste your OPENAI_API_KEY into .env
+docker compose up --build
+```
+
+Open <http://localhost:3000> and create an account. The API listens on <http://localhost:3005>.
+
+This starts PostgreSQL, the API and the web app. Migrations run on startup. The JWT secret is generated on the first run and kept in a Docker volume; the database is only reachable inside the Compose network. Both published ports are bound to `127.0.0.1`. If a port is taken, set `WEB_PORT` or `API_PORT` in `.env`. `docker compose down` keeps your data; `docker compose down -v` deletes the database and the secret.
+
+This Compose file is meant for running the project on your own machine, not for production.
+
+### Run each app without Docker
+
+You need Node.js 20 or newer and a PostgreSQL database.
+
+```bash
+cd api
+cp .env.example .env          # then fill in the values, including OPENAI_API_KEY
 npm ci
 npx prisma migrate dev        # apply migrations to your database
 npm run start:dev
 ```
 
-The API listens on `PORT` (3005 by default).
-
-### Run with Docker
-
-The image builds the app, runs `prisma migrate deploy` on startup and serves on port 3005. `docker-compose.yml` reads its variables from `.env.production` and expects an external PostgreSQL database (no database container is included).
-
 ```bash
-cp .env.example .env.production   # fill in production values
-docker compose up --build
+cd web
+npm ci
+npm run dev
 ```
 
 ## Environment variables
+
+These are the API variables. With Docker Compose you only need `OPENAI_API_KEY`; the rest is set for you.
 
 | Variable | Required | Default | Description |
 | --- | --- | --- | --- |
@@ -160,6 +169,7 @@ What is checked at startup: the app refuses to start without `JWT_SECRET` or `NE
 ## Tests
 
 ```bash
+cd api
 npm test          # unit tests (Jest)
 npm run test:cov  # with coverage
 ```
