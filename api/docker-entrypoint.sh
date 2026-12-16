@@ -17,5 +17,10 @@ fi
 echo "Running database migrations..."
 npx prisma migrate deploy
 
+# Dados fictícios para experimentar o app. Só com SEED_DEMO=true e idempotente.
+if [ "$SEED_DEMO" = "true" ]; then
+  node dist/seed/demo-seed.js
+fi
+
 echo "Starting application..."
 exec node dist/main

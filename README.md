@@ -123,7 +123,13 @@ cp .env.example .env          # then paste your OPENAI_API_KEY into .env
 docker compose up --build
 ```
 
-Open <http://localhost:3000> and create an account. The API listens on <http://localhost:3005>.
+Open <http://localhost:3000> and sign in with the demo user, or create your own account. The API listens on <http://localhost:3005>.
+
+| Demo e-mail | Demo password |
+| --- | --- |
+| `demo@example.com` | `demo1234` |
+
+The demo user comes with a finished interview with its feedback report and a finished resume analysis. All of it is made up and seeding it does not call OpenAI. Set `SEED_DEMO=false` in `.env` to skip it.
 
 This starts PostgreSQL, the API and the web app. Migrations run on startup. The JWT secret is generated on the first run and kept in a Docker volume; the database is only reachable inside the Compose network. Both published ports are bound to `127.0.0.1`. If a port is taken, set `WEB_PORT` or `API_PORT` in `.env`. `docker compose down` keeps your data; `docker compose down -v` deletes the database and the secret.
 

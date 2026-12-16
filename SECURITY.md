@@ -29,6 +29,8 @@ Secrets live **only in environment variables** (`DATABASE_URL`, `JWT_SECRET`, `N
 
 The local Docker Compose stack is the one exception to "no values in the repository": it uses a fixed development password for PostgreSQL, which publishes no port to the host. Its JWT secret is generated on the first run and stored in a Docker volume. Do not use this Compose file for production.
 
+The Compose stack also creates a demo account with a public password (`demo@example.com`). Seeding only happens when `SEED_DEMO=true`; never set it on a deployment that others can reach.
+
 Each deployment uses its own OpenAI API key. The project does not provide or share any key.
 
 ## What the system does not do yet
