@@ -1,11 +1,20 @@
-# InterviewAI API
+# InterviewAI
 
-[![CI](https://github.com/Pezarini/interviewApi/actions/workflows/ci.yml/badge.svg)](https://github.com/Pezarini/interviewApi/actions/workflows/ci.yml)
+[![CI](https://github.com/Pezarini/interviewai-api/actions/workflows/ci.yml/badge.svg)](https://github.com/Pezarini/interviewai-api/actions/workflows/ci.yml)
 
-Backend for **InterviewAI**, built with NestJS, Prisma and PostgreSQL. It powers two features:
+**InterviewAI** is an interview practice and resume analysis app. It has two features:
 
 - **AI interview simulation**: text-based mock interviews (`BEHAVIORAL`, `TECHNICAL` or `CULTURAL`) driven by a role catalog (`backend-java`, `backend-node`, `devops`, `frontend-react`, `mobile`). Every answer gets a 0–10 evaluation, and each session ends with a feedback report.
 - **Resume Intelligence**: a multi-stage pipeline that compares a resume (PDF/DOCX, up to 10 MB) with a job description. It produces a fit diagnosis, gaps and grounded recommendations. You accept, edit or ignore each recommendation and turn the results into versioned resumes that you can export to DOCX or PDF.
+
+## Repository layout
+
+| Folder | What it is |
+| --- | --- |
+| [`api/`](api) | NestJS API with Prisma and PostgreSQL. |
+| [`web/`](web) | Next.js 14 frontend (React 18, Tailwind). |
+
+Each folder has its own `package.json` and lockfile. Unless stated otherwise, source paths in this document such as `src/...` are inside `api/`.
 
 ## Bring your own OpenAI key
 
@@ -69,7 +78,7 @@ Key rules of the pipeline:
 - **Deterministic where possible.** Evidence matching, fit scoring (`must` = 3, `nice` = 1; `strong` = 1.0, `partial` = 0.5) and resume rewriting are pure functions. If the narrative or recommendation call fails, the pipeline falls back to deterministic templates, so the result is never empty.
 - **The user is in control.** Only `ACCEPTED` or `EDITED` recommendations are applied, and edited text is used verbatim. Versions are never overwritten.
 
-See [`src/modules/resume-intelligence/PIPELINE.md`](src/modules/resume-intelligence/PIPELINE.md) for the stage-by-stage contracts (in Portuguese).
+See [`src/modules/resume-intelligence/PIPELINE.md`](api/src/modules/resume-intelligence/PIPELINE.md) for the stage-by-stage contracts (in Portuguese).
 
 ## Technical decisions
 
@@ -83,17 +92,17 @@ Why:
 
 - **Predictable coverage.** Every interview covers the planned topics for the role and seniority, instead of drifting wherever the conversation goes.
 - **Testable logic.** Topic progression, angle selection and score aggregation are plain functions with unit tests. Nothing in the flow depends on model behavior.
-- **Resilience against model failures.** If the OpenAI call fails (API or network error) or returns empty or invalid JSON, `InterviewFallbackService` produces a turn that still follows the directive. The interview keeps going; only the natural phrasing is lost. In Resume Intelligence, calls also time out after 60 seconds and are retried, and the narrative and recommendation stages fall back to deterministic templates (see [ADR 004](docs/adr/004-deterministic-fallback.md)).
+- **Resilience against model failures.** If the OpenAI call fails (API or network error) or returns empty or invalid JSON, `InterviewFallbackService` produces a turn that still follows the directive. The interview keeps going; only the natural phrasing is lost. In Resume Intelligence, calls also time out after 60 seconds and are retried, and the narrative and recommendation stages fall back to deterministic templates (see [ADR 004](api/docs/adr/004-deterministic-fallback.md)).
 - **Bounded cost and length.** The backend caps sessions at 20 turns as a safety net. The LLM context is windowed: one short summary per covered topic instead of the whole transcript.
 
 The same principle drives Resume Intelligence: the backend orchestrates, deterministic code decides, and the LLM only extracts and writes text that is then validated.
 
 ### Architecture Decision Records
 
-- [ADR 001: The backend planner controls the interview; the LLM only phrases and evaluates](docs/adr/001-backend-planner-controls-interview.md)
-- [ADR 002: LLM output validated with zod and a corrective retry](docs/adr/002-zod-validation-with-corrective-retry.md)
-- [ADR 003: Grounding of quoted excerpts](docs/adr/003-excerpt-grounding.md)
-- [ADR 004: Deterministic fallback when the model fails](docs/adr/004-deterministic-fallback.md)
+- [ADR 001: The backend planner controls the interview; the LLM only phrases and evaluates](api/docs/adr/001-backend-planner-controls-interview.md)
+- [ADR 002: LLM output validated with zod and a corrective retry](api/docs/adr/002-zod-validation-with-corrective-retry.md)
+- [ADR 003: Grounding of quoted excerpts](api/docs/adr/003-excerpt-grounding.md)
+- [ADR 004: Deterministic fallback when the model fails](api/docs/adr/004-deterministic-fallback.md)
 
 ## Roadmap
 
@@ -120,7 +129,7 @@ npx prisma migrate dev        # apply migrations to your database
 npm run start:dev
 ```
 
-The API listens on `PORT`: 3005 in `.env.example`, or 3001 if `PORT` is not set.
+The API listens on `PORT` (3005 by default).
 
 ### Run with Docker
 
@@ -138,7 +147,7 @@ docker compose up --build
 | `DATABASE_URL` | Yes | — | PostgreSQL connection string. |
 | `JWT_SECRET` | Yes* | — | Secret used to sign and verify JWTs. |
 | `NEXTAUTH_SECRET` | Yes* | — | Takes precedence over `JWT_SECRET` when set. *At least one of the two is required. |
-| `PORT` | No | `3001` | HTTP port (`.env.example` uses `3005`). |
+| `PORT` | No | `3005` | HTTP port. |
 | `NEXT_PUBLIC_APP_URL` | No | `http://localhost:3000` | Frontend origin allowed by CORS. |
 | `OPENAI_API_KEY` | Yes | — | Your own OpenAI API key. |
 | `OPENAI_MODEL` | No | `gpt-4o-mini` | Model used for interviews and as the pipeline fallback. |
@@ -159,5 +168,5 @@ The suite has **289 unit tests in 38 test files**, all passing. They cover the i
 
 ## Links
 
-- Frontend: private repository (Next.js 14, React 18, Tailwind)
+- Security policy: [SECURITY.md](SECURITY.md)
 - License: [GNU Affero General Public License v3.0](LICENSE) (`AGPL-3.0-only`)
