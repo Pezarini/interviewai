@@ -13,6 +13,7 @@ A aplicação abre em `http://localhost:3000`. Variáveis de ambiente, em `.env.
 
 - `NEXT_PUBLIC_API_URL`: endereço da API (padrão `http://localhost:3005`).
 - `NEXT_PUBLIC_APP_URL`: endereço público deste app, usado nos metadados (padrão `http://localhost:3000`).
+- `NEXT_PUBLIC_ENABLE_MARKETING`: com `true`, a raiz mostra a landing e existem `/pricing`, `/features` e o cartão do plano Pro. Desligada (padrão), a raiz abre o login.
 
 ## Verificação
 
